@@ -235,7 +235,9 @@ export class BotlyWidget {
   private logo(extra = "") {
     const tile = h("span", { class: extra ? `logo ${extra}` : "logo", "aria-hidden": "true" });
     const url = this.cfg.avatarUrl;
-    if (url && /^https:\/\//.test(url)) {
+    // https images, or an icon uploaded to Botly itself (served from the widget's own base,
+    // which is plain http on a local dev server).
+    if (url && (/^https:\/\//.test(url) || url.startsWith(`${this.opts.base.replace(/\/+$/, "")}/api/avatar/`))) {
       const img = h("img", { src: url, alt: "" });
       img.addEventListener("error", () => img.replaceWith(this.initial()));
       tile.append(img);

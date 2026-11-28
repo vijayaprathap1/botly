@@ -9,6 +9,7 @@ import { requireBotEditor } from "@/lib/bot-access";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { requireAdmin, requireSession } from "@/lib/auth";
 import { config } from "@/lib/config";
+import { isOwnAvatarUrl } from "@/lib/avatar";
 import { canHideBranding, isPlan } from "@/lib/plans";
 import { parseProductCsv, productContent } from "@/lib/csv";
 import { DAYS, HOURS_NOT_SET, type BusinessHours } from "@/lib/hours";
@@ -131,7 +132,10 @@ export async function updateBotSettings(botId: string, _: ActionState, form: For
     whatsapps.push(p.e164);
   }
   const avatar = text(form.get("avatar_url"));
-  if (avatar && !/^https:\/\//.test(avatar)) return { error: "Avatar URL must start with https://" };
+  // An uploaded icon lives on Botly's own route (http on a local dev server); pasted URLs must be https.
+  const ownAvatar = isOwnAvatarUrl(avatar, botId);
+  if (avatar && !ownAvatar && !/^https:\/\//.test(avatar)) return { error: "Avatar URL must start with https://" };
+  if (avatar && !ownAvatar && avatar.includes("/api/avatar/") && avatar.startsWith(config.appUrl)) return { error: "That icon belongs to another assistant. Upload an image instead." };
   const privacy = text(form.get("privacy_url"));
   if (privacy && !/^https?:\/\//.test(privacy)) return { error: "Privacy URL must start with http(s)://" };
   const quotaRaw = text(form.get("bot_quota"));
@@ -182,6 +186,8 @@ export async function updateBotSettings(botId: string, _: ActionState, form: For
   if (!session.isAdmin && !canHideBranding(editable.org.plan)) patch.branding.show_powered_by = true;
   const { data: bot, error } = await db.from("bots").update(patch).eq("id", botId).select("org_id").single();
   if (error) return { error: error.message };
+  // The uploaded icon was cleared or replaced by a pasted URL: drop the stored image.
+  if (!ownAvatar) await db.from("bot_avatars").delete().eq("bot_id", botId);
 
   // The business's own name and type: owners may change these. Plan and quota: super admin only.
   const orgPatch: Record<string, unknown> = { name: orgName, business_type: businessType };

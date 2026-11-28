@@ -7,6 +7,7 @@ import { DAYS } from "@/lib/hours";
 import { canHideBranding } from "@/lib/plans";
 import type { BotWithOrg } from "@/lib/types";
 import { readableTextOn } from "@/widget/src/color";
+import { AvatarField } from "./avatar-field";
 
 const DAY_LABEL = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" } as const;
 
@@ -46,6 +47,11 @@ export function SettingsForm({ bot, isAdmin = true }: { bot: BotWithOrg; isAdmin
   const [theme, setTheme] = useState(bot.branding.theme);
   const [position, setPosition] = useState(bot.branding.position);
   const [greeting, setGreeting] = useState(bot.greeting);
+  const [avatarUrl, setAvatarUrl] = useState(bot.branding.avatar_url ?? "");
+  const [avatarBroken, setAvatarBroken] = useState(false);
+  useEffect(() => setAvatarBroken(false), [avatarUrl]);
+  const initial = (bot.org.name || name || "A").trim().charAt(0).toUpperCase();
+  const previewAvatar = avatarUrl && !avatarBroken ? avatarUrl : null;
   const dark = theme === "dark";
   const validColor = /^#[0-9a-f]{6}$/i.test(color) ? color : "#C2410C";
 
@@ -117,9 +123,7 @@ export function SettingsForm({ bot, isAdmin = true }: { bot: BotWithOrg; isAdmin
                 <input id="primary_color" name="primary_color" value={color} onChange={(e) => setColor(e.target.value)} className={inputClass} />
               </div>
             </Field>
-            <Field label="Avatar image URL (https, optional)" htmlFor="avatar_url">
-              <input id="avatar_url" name="avatar_url" type="url" defaultValue={bot.branding.avatar_url ?? ""} className={inputClass} />
-            </Field>
+            <AvatarField botId={bot.id} value={avatarUrl} onChange={setAvatarUrl} initial={initial} />
             <Field label="Position" htmlFor="position">
               <select id="position" name="position" value={position} onChange={(e) => setPosition(e.target.value as "left" | "right")} className={inputClass}>
                 <option value="right">Bottom right</option>
@@ -218,9 +222,14 @@ export function SettingsForm({ bot, isAdmin = true }: { bot: BotWithOrg; isAdmin
         <Card title="Preview">
           <div className={`relative h-96 overflow-hidden rounded-lg ${dark ? "bg-zinc-800" : "bg-zinc-100"}`}>
             <div className={`absolute bottom-16 w-64 overflow-hidden rounded-xl shadow-lg ${position === "left" ? "left-3" : "right-3"} ${dark ? "bg-zinc-900 text-white" : "bg-white text-zinc-900"}`}>
-              <div className="px-3 py-2 text-sm font-semibold" style={{ background: validColor, color: readableTextOn(validColor) }}>
-                {name || "Assistant"} · {bot.org.name}
-                <div className="text-xs font-normal opacity-90">Replies instantly</div>
+              <div className="flex items-center gap-2 px-3 py-2 text-sm font-semibold" style={{ background: validColor, color: readableTextOn(validColor) }}>
+                <span className="flex h-7 w-7 flex-none items-center justify-center overflow-hidden rounded-full bg-[#FFF8EE] text-xs font-semibold text-zinc-900" aria-hidden>
+                  {previewAvatar ? <img src={previewAvatar} alt="" className="h-full w-full object-cover" onError={() => setAvatarBroken(true)} /> : initial}
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate">{name || "Assistant"} · {bot.org.name}</div>
+                  <div className="text-xs font-normal opacity-90">Replies instantly</div>
+                </div>
               </div>
               <div className="p-3 text-sm">
                 <div className={`rounded-2xl rounded-bl-sm px-3 py-2 ${dark ? "bg-zinc-800" : "bg-zinc-100"}`}>{greeting || "Hi!"}</div>
@@ -229,8 +238,8 @@ export function SettingsForm({ bot, isAdmin = true }: { bot: BotWithOrg; isAdmin
                 </div>
               </div>
             </div>
-            <div className={`absolute bottom-3 flex h-11 w-11 items-center justify-center rounded-full shadow-lg ${position === "left" ? "left-3" : "right-3"}`} style={{ background: validColor, color: readableTextOn(validColor) }} aria-hidden>
-              💬
+            <div className={`absolute bottom-3 flex h-11 w-11 items-center justify-center overflow-hidden rounded-full shadow-lg ${position === "left" ? "left-3" : "right-3"}`} style={{ background: validColor, color: readableTextOn(validColor) }} aria-hidden data-testid="preview-launcher">
+              {previewAvatar ? <img src={previewAvatar} alt="" className="h-full w-full object-cover" /> : "💬"}
             </div>
           </div>
         </Card>
