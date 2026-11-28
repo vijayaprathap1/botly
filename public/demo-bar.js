@@ -25,7 +25,7 @@
     ":host{all:initial}" +
     ".bar{box-sizing:border-box;display:flex;align-items:center;gap:10px;min-height:" + BAR + "px;padding:6px 12px;background:#0f172a;color:#e2e8f0;" +
     "font:500 13px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;box-shadow:0 1px 0 rgba(255,255,255,.08),0 4px 16px rgba(0,0,0,.25)}" +
-    ".mark{flex:none;width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#6366f1,#4338ca);color:#fff;font-weight:800;font-size:12px;line-height:22px;text-align:center}" +
+    ".mark{flex:none;width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#12b5a3,#09495a);color:#fff;font-weight:800;font-size:12px;line-height:22px;text-align:center}" +
     ".text{flex:1;min-width:0}.text b{color:#fff;font-weight:700}.dim{color:#94a3b8}" +
     "a.cta{flex:none;background:#fff;color:#0f172a;text-decoration:none;font-weight:700;font-size:12.5px;padding:6px 12px;border-radius:8px;white-space:nowrap}" +
     "a.cta:hover{background:#e2e8f0}" +

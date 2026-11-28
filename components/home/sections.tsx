@@ -12,7 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { HINDI, HINGLISH, TAMIL } from "./copy";
-import { LogoGlyph, WhatsAppIcon } from "./icons";
+import { LogoMark, WhatsAppIcon } from "./icons";
 import { ExampleTag, SectionHead, btnLg, h2, lede, section, wrap } from "./ui";
 import { growthToolsPlan, plans } from "@/lib/plans";
 
@@ -151,9 +151,7 @@ export function Leads() {
         </div>
         <figure aria-label="Example lead email" className="overflow-hidden rounded-[26px] border-2 border-ink bg-white shadow-[6px_6px_0_#FFB627] wsm:rounded-[32px] wsm:shadow-[10px_10px_0_#FFB627]">
           <div className="flex flex-wrap items-center gap-3 border-b-[1.5px] border-line px-5 py-4 wsm:flex-nowrap wsm:px-6 wsm:py-5">
-            <span className="grid h-[42px] w-[42px] flex-none place-items-center rounded-[14px] bg-saffron" aria-hidden>
-              <LogoGlyph />
-            </span>
+            <LogoMark className="h-[42px] w-[42px]" />
             <div className="min-w-0 flex-1">
               <p className="text-[13.5px] text-ink-2">Botly · to you</p>
               <p className="text-[18px] font-extrabold leading-[1.3]">New lead: Priya Raman wants 25 sarees</p>

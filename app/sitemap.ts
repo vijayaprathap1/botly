@@ -1,9 +1,13 @@
 import type { MetadataRoute } from "next";
-import { config } from "@/lib/config";
+import { PUBLIC_PAGES, siteUrl } from "@/lib/seo";
 
 /** Public marketing and legal pages only (the dashboard and test links are private). */
 export default function sitemap(): MetadataRoute.Sitemap {
-  const base = config.appUrl;
-  const pages: [string, number][] = [["/", 1], ["/about", 0.4], ["/contact", 0.5], ["/terms", 0.3], ["/privacy-policy", 0.3], ["/refund-policy", 0.3], ["/shipping-policy", 0.3]];
-  return pages.map(([path, priority]) => ({ url: `${base}${path}`, changeFrequency: "monthly", priority }));
+  const base = siteUrl();
+  return PUBLIC_PAGES.map((p) => ({
+    url: `${base}${p.path === "/" ? "" : p.path}`,
+    changeFrequency: p.changeFrequency,
+    priority: p.priority,
+    ...("lastModified" in p && p.lastModified ? { lastModified: new Date(p.lastModified) } : {}),
+  }));
 }

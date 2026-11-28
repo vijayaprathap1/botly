@@ -5,7 +5,12 @@ import { business } from "@/lib/business";
 import { POLICIES_LAST_UPDATED } from "@/lib/legal";
 import { fmtInr, plans, TOPUP } from "@/lib/plans";
 
-export const metadata: Metadata = { title: "Refund and Cancellation Policy", robots: { index: true, follow: true } };
+export const metadata: Metadata = {
+  title: "Refund and Cancellation Policy",
+  description: "How refunds and cancellation work for Botly subscriptions.",
+  alternates: { canonical: "/refund-policy" },
+  robots: { index: true, follow: true },
+};
 
 // TEMPLATE: have a lawyer review before relying on it.
 export default function RefundPolicy() {

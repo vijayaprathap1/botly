@@ -127,11 +127,17 @@ export function TabLink({ href, active, children }: { href: string; active: bool
 export function Logo({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 font-semibold tracking-[-0.02em] text-zinc-950 ${className}`}>
-      <svg width="24" height="24" viewBox="0 0 32 32" aria-hidden>
-        <rect width="32" height="32" rx="9" fill="#4f46e5" />
-        <path d="M9 10.5A3.5 3.5 0 0 1 12.5 7h7A3.5 3.5 0 0 1 23 10.5v6a3.5 3.5 0 0 1-3.5 3.5H15l-4.6 3.9c-.5.4-1.4.1-1.4-.6V10.5Z" fill="#fff" />
-        <circle cx="13" cy="13.5" r="1.5" fill="#4f46e5" />
-        <circle cx="19" cy="13.5" r="1.5" fill="#4f46e5" />
+      <svg width="24" height="24" viewBox="0 0 512 512" aria-hidden>
+        <defs>
+          <linearGradient id="bl-bg" x1="40" y1="0" x2="470" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#12b5a3" /><stop offset="1" stopColor="#09495a" /></linearGradient>
+          <linearGradient id="bl-dot" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffd24a" /><stop offset="1" stopColor="#ff8a1f" /></linearGradient>
+        </defs>
+        <rect width="512" height="512" rx="116" fill="url(#bl-bg)" />
+        <g transform="translate(256 256) scale(.92) translate(-280 -295)">
+          <path d="M146 120A24 24 0 0 1 170 96H194A24 24 0 0 1 218 120V430L146 494Z" fill="#fff" />
+          <circle cx="296" cy="312" r="88" fill="none" stroke="#fff" strokeWidth="60" />
+          <circle cx="296" cy="312" r="30" fill="url(#bl-dot)" />
+        </g>
       </svg>
       Botly
     </span>

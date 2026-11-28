@@ -19,7 +19,7 @@ const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial
 
 /** Accent per kind of message, so the inbox reads at a glance. */
 const TONES = {
-  brand: { solid: "#4f46e5", dark: "#3730a3", soft: "#eef2ff", text: "#3730a3" },
+  brand: { solid: "#0f766e", dark: "#134e4a", soft: "#f0fdfa", text: "#134e4a" },
   success: { solid: "#059669", dark: "#047857", soft: "#ecfdf5", text: "#065f46" },
   warning: { solid: "#d97706", dark: "#b45309", soft: "#fffbeb", text: "#92400e" },
   danger: { solid: "#dc2626", dark: "#b91c1c", soft: "#fef2f2", text: "#991b1b" },
@@ -120,7 +120,7 @@ ${e.preheader ? `<div style="display:none;max-height:0;max-width:0;overflow:hidd
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${CANVAS}"><tr><td align="center" style="padding:36px 14px 40px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">
 <tr><td style="padding:0 6px 20px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td width="34" height="34" align="center" style="width:34px;height:34px;border-radius:10px;background:#4f46e5;background-image:linear-gradient(135deg,#6366f1,#4338ca);color:#ffffff;font-size:17px;line-height:34px;font-weight:800">B</td>
+<td width="34" height="34" align="center" style="width:34px;height:34px;border-radius:10px;background:#0f766e;background-image:linear-gradient(135deg,#12b5a3,#09495a);color:#ffffff;font-size:17px;line-height:34px;font-weight:800">B</td>
 <td style="padding-left:11px;font-size:19px;line-height:34px;font-weight:800;color:${INK};letter-spacing:-0.02em">Botly</td>
 </tr></table></td></tr>
 <tr><td style="background:#ffffff;border:1px solid ${LINE};border-radius:18px;overflow:hidden">

@@ -4,7 +4,12 @@ import { MarketingShell } from "@/components/marketing/shell";
 import { SupportEmail, SupportPhone, SupportWhatsApp } from "@/components/marketing/support-contact";
 import { business } from "@/lib/business";
 
-export const metadata: Metadata = { title: "Contact", robots: { index: true, follow: true } };
+export const metadata: Metadata = {
+  title: "Contact",
+  description: "Contact Botly by email, phone or WhatsApp for support, pricing or help setting up your AI chat assistant.",
+  alternates: { canonical: "/contact" },
+  robots: { index: true, follow: true },
+};
 
 export default function Contact() {
   const { name, address, city, grievanceOfficer } = business;

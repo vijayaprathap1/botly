@@ -4,7 +4,12 @@ import { business } from "@/lib/business";
 import { POLICIES_LAST_UPDATED } from "@/lib/legal";
 import { aiProcessorName } from "@/lib/llm/provider";
 
-export const metadata: Metadata = { title: "Privacy Policy", robots: { index: true, follow: true } };
+export const metadata: Metadata = {
+  title: "Privacy Policy",
+  description: "How Botly collects, uses and protects personal data, and how to ask for it to be deleted.",
+  alternates: { canonical: "/privacy-policy" },
+  robots: { index: true, follow: true },
+};
 
 // TEMPLATE: have a lawyer review (India DPDP Act 2023). Visitors to customers' sites have their own notice at /privacy.
 export default function PrivacyPolicy() {

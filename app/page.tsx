@@ -1,13 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import { SPOKEN_LANGUAGES } from "@/lib/business";
 import { plans } from "@/lib/plans";
+import { faqLd, graph, jsonLdString, organizationLd, softwareLd, websiteLd } from "@/lib/seo";
 import { homeFontVars } from "@/components/home/fonts";
 import { HomeNav } from "@/components/home/nav";
 import { Hero } from "@/components/home/hero";
 import { FinalCta, HowItWorks, Languages, Leads, Trust, WorksOn } from "@/components/home/sections";
 import { Pricing } from "@/components/home/pricing";
 import { Booking } from "@/components/home/booking";
-import { Faq } from "@/components/home/faq";
+import { Faq, homeFaqs } from "@/components/home/faq";
 import { HomeFooter } from "@/components/home/footer";
 
 export const metadata: Metadata = {
@@ -17,29 +18,19 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
   // One address for search engines: the old vercel.app host and www serve the same page.
   alternates: { canonical: "/" },
-  openGraph: { title: "Botly · AI customer support for Indian businesses", description: `Trained on your business. Answers in ${SPOKEN_LANGUAGES}. Emails you every lead.`, type: "website" },
-  twitter: { card: "summary_large_image" },
+  keywords: ["AI chatbot for website", "customer support chatbot India", "Tamil chatbot", "Hindi chatbot", "WhatsApp lead notifications", "Shopify chatbot", "WordPress chatbot", "Wix chatbot", "Hinglish chatbot", "Tanglish chatbot"],
+  openGraph: { title: "Botly · AI customer support for Indian businesses", description: `Trained on your business. Answers in ${SPOKEN_LANGUAGES}. Emails you every lead.`, type: "website", url: "/", siteName: "Botly", locale: "en_IN" },
+  twitter: { card: "summary_large_image", title: "Botly · AI customer support for Indian businesses", description: `Answers in ${SPOKEN_LANGUAGES}. Emails and WhatsApps you every lead.` },
 };
 
 // Cream browser chrome on the homepage only; the layout default (white) stays for the app.
 export const viewport: Viewport = { themeColor: "#FFF7EC" };
 
 export default function Landing() {
-  const all = plans();
-  const offers = (["free", "starter", "growth", "pro"] as const).map((id) => ({ "@type": "Offer", name: all[id].name, price: all[id].priceInr, priceCurrency: "INR", category: id === "free" ? "free" : "subscription" }));
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    name: "Botly",
-    applicationCategory: "BusinessApplication",
-    operatingSystem: "Web",
-    url: "https://botly.in",
-    description: `An AI assistant trained on your business that answers website visitors in ${SPOKEN_LANGUAGES} and emails you every lead.`,
-    offers,
-  };
+  const jsonLd = graph(organizationLd(), websiteLd(), softwareLd(), faqLd(homeFaqs()));
   return (
     <div id="top" className={`home ${homeFontVars} min-h-screen text-[16px] leading-[1.6] wsm:text-[17px]`}>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }} />
       <a
         href="#main"
         className="sr-only z-[60] rounded-full bg-ink px-5 py-3 font-bold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4"

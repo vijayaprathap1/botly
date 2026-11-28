@@ -5,7 +5,8 @@ import { business, SPOKEN_LANGUAGES } from "@/lib/business";
 
 export const metadata: Metadata = {
   title: "About",
-  description: "Botly is an AI customer-support chat assistant for Indian small businesses and online stores.",
+  description: "Botly is an AI customer-support chat assistant for Indian small businesses and online stores. It answers in English, Tamil and Hindi, only from information the business approves.",
+  alternates: { canonical: "/about" },
   robots: { index: true, follow: true },
 };
 

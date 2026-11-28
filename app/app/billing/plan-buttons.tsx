@@ -41,7 +41,7 @@ export function PlanButtons({ orgId, plan, options, current, cancelling }: { org
       name: "Botly",
       description: `${r.plan} plan for ${r.name}`,
       prefill: { email: r.email ?? undefined },
-      theme: { color: "#4f46e5" },
+      theme: { color: "#0f766e" },
       handler: async (res: RzpResponse) => {
         const v = await fetch("/api/billing/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orgId, ...res }) });
         const j = (await v.json().catch(() => ({}))) as { ok?: boolean; pending?: boolean; error?: string };
@@ -123,7 +123,7 @@ export function TopupButton({ orgId, label }: { orgId: string; label: string }) 
       name: "Botly",
       description: `${r.description} for ${r.name}`,
       prefill: { email: r.email ?? undefined },
-      theme: { color: "#4f46e5" },
+      theme: { color: "#0f766e" },
       handler: async (res: RzpOrderResponse) => {
         const v = await fetch("/api/billing/topup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orgId, ...res }) });
         const j = (await v.json().catch(() => ({}))) as { ok?: boolean; pending?: boolean; error?: string };

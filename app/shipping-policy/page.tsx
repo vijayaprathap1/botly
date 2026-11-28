@@ -8,6 +8,7 @@ import { POLICIES_LAST_UPDATED } from "@/lib/legal";
 export const metadata: Metadata = {
   title: "Shipping & Delivery Policy",
   description: "Botly is a digital subscription. Access is delivered online when you create an account, and paid features activate when payment is confirmed. No physical goods are shipped.",
+  alternates: { canonical: "/shipping-policy" },
   robots: { index: true, follow: true },
 };
 

@@ -4,7 +4,12 @@ import { business } from "@/lib/business";
 import { POLICIES_LAST_UPDATED } from "@/lib/legal";
 import { FOUNDING, fmtInr, plans, TOPUP, TRIAL } from "@/lib/plans";
 
-export const metadata: Metadata = { title: "Terms of Service", robots: { index: true, follow: true } };
+export const metadata: Metadata = {
+  title: "Terms of Service",
+  description: "The terms for using Botly, the AI customer-support assistant for websites.",
+  alternates: { canonical: "/terms" },
+  robots: { index: true, follow: true },
+};
 
 // TEMPLATE: have a lawyer review before relying on it. Set BUSINESS_LEGAL_NAME, BUSINESS_CITY, SUPPORT_EMAIL.
 export default function Terms() {

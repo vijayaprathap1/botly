@@ -1,9 +1,18 @@
 /** Icons lucide-react does not have: the Botly mark and the WhatsApp glyph (used only to label wa.me links). */
 export function LogoMark({ className = "h-[38px] w-[38px]" }: { className?: string }) {
   return (
-    <span className={`grid flex-none -rotate-4 place-items-center rounded-[12px_12px_12px_4px] bg-saffron ${className}`} aria-hidden>
-      <LogoGlyph className="h-[58%] w-[58%]" />
-    </span>
+    <svg viewBox="0 0 512 512" className={`flex-none ${className}`} aria-hidden>
+      <defs>
+        <linearGradient id="lm-bg" x1="40" y1="0" x2="470" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#12b5a3" /><stop offset="1" stopColor="#09495a" /></linearGradient>
+        <linearGradient id="lm-dot" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffd24a" /><stop offset="1" stopColor="#ff8a1f" /></linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="116" fill="url(#lm-bg)" />
+      <g transform="translate(256 256) scale(.92) translate(-280 -295)">
+        <path d="M146 120A24 24 0 0 1 170 96H194A24 24 0 0 1 218 120V430L146 494Z" fill="#fff" />
+        <circle cx="296" cy="312" r="88" fill="none" stroke="#fff" strokeWidth="60" />
+        <circle cx="296" cy="312" r="30" fill="url(#lm-dot)" />
+      </g>
+    </svg>
   );
 }
 
