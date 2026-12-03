@@ -93,6 +93,7 @@ export function AppShell(p: ShellProps) {
         <div className="space-y-0.5">
           {p.isAdmin ? <NavItem href="/app/admin" icon={Crown} label="Super admin" active={path === "/app/admin"} onClick={close} /> : null}
           {p.isAdmin ? <NavItem href="/app/admin/demos" icon={Presentation} label="Demos" active={is("/app/admin/demos")} onClick={close} /> : null}
+          {p.isAdmin ? <NavItem href="/app/admin/agents" icon={Bot} label="Agents" active={is("/app/admin/agents")} onClick={close} /> : null}
           {p.isAdmin || p.bots.length > 1 ? <NavItem href="/app" icon={LayoutGrid} label={p.isAdmin ? "All assistants" : "Assistants"} active={path === "/app"} onClick={close} /> : null}
         </div>
         {botId ? (
