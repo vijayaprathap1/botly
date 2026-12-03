@@ -19,7 +19,8 @@
     "seed:gen": "tsx scripts/gen-seed.ts",
     "check": "tsx scripts/check.ts",
     "llm:check": "tsx scripts/llm-check.ts",
-    "agent:sales": "tsx --conditions=react-server agents/sales/cli.ts"
+    "agent:sales": "tsx --conditions=react-server agents/sales/cli.ts",
+    "agent": "tsx --conditions=react-server agents/runtime/cli.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",

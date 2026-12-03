@@ -64,7 +64,7 @@ export default async function SuperAdminPage({ searchParams }: { searchParams: P
       <PageHeader
         title="Super admin"
         sub="All customers, revenue and AI cost. Only platform admins (ADMIN_EMAILS) see this."
-        actions={<Link href="/app/admin/demos" className={btn.secondary}>Demos{demoCount ? ` (${demoCount})` : ""}</Link>}
+        actions={<div className="flex gap-2"><Link href="/app/admin/agents" className={btn.secondary}>Agents</Link><Link href="/app/admin/demos" className={btn.secondary}>Demos{demoCount ? ` (${demoCount})` : ""}</Link></div>}
       />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="MRR" value={fmtInr(mrr)} hint={`${paying.length} paying customers`} />

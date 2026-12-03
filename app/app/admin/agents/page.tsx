@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bot, Lock } from "lucide-react";
-import { Badge, Card, PageHeader } from "@/components/ui";
-import { AGENTS } from "@/lib/agents";
+import { Bot, Inbox, Lock } from "lucide-react";
+import { Badge, btn, Card, Notice, PageHeader } from "@/components/ui";
+import { AGENTS, agentHref, DEPARTMENTS } from "@/lib/agents";
+import { effective, getSettings, lastRuns, type AgentRun, type AgentSetting } from "@/lib/agent-ops/store";
 import { requireAdmin } from "@/lib/auth";
+import { fmtDateTime } from "@/lib/format";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { MasterSwitch } from "./client";
 
 export const metadata: Metadata = { title: "Agents" };
 
@@ -18,29 +21,93 @@ async function salesStats() {
     db.from("sales_touches").select("id", { count: "exact", head: true }).is("sent_at", null),
   ]);
   if (all.error) return null; // migration 0018 not applied yet
-  return [`${all.count ?? 0} prospects`, `${due.count ?? 0} due today`, `${drafts.count ?? 0} drafts to send`];
+  return `${all.count ?? 0} prospects · ${due.count ?? 0} due today · ${drafts.count ?? 0} drafts to send`;
 }
+
+const RUNTIME_LABEL = { actions: "Scheduled (GitHub)", sales: "Sales agent", local: "Claude Code on your PC" } as const;
 
 export default async function AgentsPage() {
   await requireAdmin();
-  const stats: Record<string, string[] | null> = { sales: await salesStats().catch(() => null) };
+  const db = supabaseAdmin();
+  let settings = new Map<string, AgentSetting>();
+  let runs = new Map<string, AgentRun>();
+  let pending = 0;
+  let notReady = false;
+  try {
+    settings = await getSettings(db);
+    runs = await lastRuns(db);
+    pending = (await db.from("agent_approvals").select("id", { count: "exact", head: true }).in("status", ["pending", "approved"])).count ?? 0;
+  } catch {
+    notReady = true;
+  }
+  const sales = await salesStats().catch(() => null);
+  const masterOn = settings.get("*")?.enabled !== false;
+
   return (
     <div>
-      <PageHeader title="Agents" sub="Internal tools that work for Botly itself. Only super admins can see them; customers never do." />
-      <div className="grid gap-4 md:grid-cols-2">
-        {AGENTS.map((a) => (
-          <Link key={a.key} href={a.href} className="block rounded-xl transition hover:-translate-y-0.5">
-            <Card title={a.name} actions={<Badge tone="gray"><Lock className="mr-1 inline h-3 w-3" />Super admin</Badge>}>
-              <div className="grid gap-3">
-                <div className="flex items-start gap-3">
-                  <span className="flex h-9 w-9 flex-none items-center justify-center rounded-lg bg-brand-50 text-brand-700"><Bot className="h-4 w-4" /></span>
-                  <p className="text-[13.5px] text-zinc-600">{a.summary}</p>
-                </div>
-                <p className="text-[12.5px] text-zinc-500">{stats[a.key]?.join(" · ") ?? "Not set up yet: run its migration."}</p>
-                <p className="text-[12px] text-zinc-400">Code: <code className="font-mono">{a.folder}</code></p>
-              </div>
-            </Card>
+      <PageHeader
+        title="Agents"
+        sub="Botly's internal team of AI agents. Only super admins see this; customers never do. Agents draft and propose; nothing leaves Botly or changes customer data until you approve it."
+        actions={
+          <Link href="/app/admin/agents/approvals" className={btn.secondary}>
+            <Inbox className="h-4 w-4" />Approvals{pending ? ` (${pending})` : ""}
           </Link>
+        }
+      />
+      {notReady ? (
+        <Notice tone="red">
+          The agent tables aren&apos;t set up yet: run <code className="font-mono text-[12px]">supabase/migrations/0019_agents.sql</code> in the Supabase SQL editor, then reload. The Sales agent works without it.
+        </Notice>
+      ) : (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white p-4">
+          <p className="text-[13.5px] text-zinc-600">
+            {masterOn ? "Agents are on. Each one runs only if you switched it on, at 07:00 IST on its schedule." : "All agents are stopped. Nothing runs, even on Run now."}
+          </p>
+          <MasterSwitch on={masterOn} />
+        </div>
+      )}
+
+      <div className="grid gap-8">
+        {DEPARTMENTS.map((d) => (
+          <section key={d.key}>
+            <h2 className="mb-3 text-[15px] font-semibold text-zinc-900">{d.name}</h2>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {AGENTS.filter((a) => a.department === d.key).map((a) => {
+                const e = effective(settings, a.key);
+                const last = runs.get(a.key);
+                return (
+                  <Link key={a.key} href={agentHref(a)} className="block rounded-xl transition hover:-translate-y-0.5">
+                    <Card
+                      title={a.name}
+                      actions={
+                        a.runtime === "actions" ? (
+                          <Badge tone={e.enabled && masterOn ? "green" : "gray"} dot>{e.enabled ? e.cadence : "off"}</Badge>
+                        ) : (
+                          <Badge tone="gray"><Lock className="mr-1 inline h-3 w-3" />{RUNTIME_LABEL[a.runtime]}</Badge>
+                        )
+                      }
+                    >
+                      <div className="grid gap-2">
+                        <div className="flex items-start gap-3">
+                          <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-brand-50 text-brand-700"><Bot className="h-4 w-4" /></span>
+                          <p className="text-[13px] text-zinc-600">{a.summary}</p>
+                        </div>
+                        <p className="text-[12px] text-zinc-500">
+                          {a.runtime === "sales"
+                            ? sales ?? "Run migration 0018 to set up the Sales agent."
+                            : a.runtime === "local"
+                              ? "Ask Claude Code: “use the fullstack-dev agent on issue #…”."
+                              : last
+                                ? `Last run ${fmtDateTime(last.created_at)}: ${last.status === "done" ? last.summary ?? "done" : last.status}`
+                                : "Never run."}
+                        </p>
+                      </div>
+                    </Card>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
         ))}
       </div>
     </div>

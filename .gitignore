@@ -20,3 +20,6 @@ public/widget-size.txt
 .PLAN.md
 /plan
 plan/
+# Agent workflow scratch files
+agent-input/
+agent-output/

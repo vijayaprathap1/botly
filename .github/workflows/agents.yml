@@ -1,0 +1,111 @@
+# Botly agent org. Runs the Claude Code agents in .claude/agents/*.md on the founder's
+# Claude Code subscription (CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`).
+#
+# Safety: only the "prepare" and "report" steps get the Supabase service role. The Claude step
+# gets no database key, cannot run shell commands or edit code (allowlist below), and this job
+# has read-only repo permissions, so nothing it writes is pushed. Its proposed actions go to
+# the approval queue in Super admin → Agents → Approvals.
+#
+# Secrets: CLAUDE_CODE_OAUTH_TOKEN, SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_SUPABASE_URL.
+# Variables (optional): NEXT_PUBLIC_APP_URL (for the DevOps health check), USD_INR.
+
+name: Agents
+
+on:
+  schedule:
+    - cron: "30 1 * * *" # 07:00 IST daily; each agent's cadence (daily/weekly/monthly) decides if it runs
+  workflow_dispatch:
+    inputs:
+      agent:
+        description: "Agent key (empty = every agent that is due)"
+        required: false
+        default: ""
+      task:
+        description: "Optional request for this run"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agents
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      agents: ${{ steps.due.outputs.agents }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - id: due
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ONLY: ${{ inputs.agent }}
+        run: |
+          if [ -n "$ONLY" ]; then npm run --silent agent -- due --only "$ONLY"; else npm run --silent agent -- due; fi
+
+  run:
+    needs: plan
+    if: needs.plan.outputs.agents != '' && needs.plan.outputs.agents != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1 # one at a time: shares the subscription's usage limit
+      matrix:
+        agent: ${{ fromJson(needs.plan.outputs.agents) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 200 # reviewers read recent commits
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+
+      - id: prep
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+          USD_INR: ${{ vars.USD_INR }}
+          AGENT: ${{ matrix.agent }}
+          TRIGGER: ${{ github.event_name == 'workflow_dispatch' && 'manual' || 'schedule' }}
+          TASK: ${{ inputs.task }}
+        run: npm run --silent agent -- prepare "$AGENT" --trigger "$TRIGGER" --task "$TASK"
+
+      - id: claude
+        if: steps.prep.outputs.skip == 'false'
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            Read agent-input/task.md and do exactly what it says. Your input data is
+            agent-input/snapshot.json. Write your result to agent-output/result.json only.
+          claude_args: >-
+            --model ${{ steps.prep.outputs.model }}
+            --max-turns ${{ steps.prep.outputs.max_turns }}
+            --allowedTools "${{ steps.prep.outputs.tools }}"
+            --disallowedTools "Bash,Edit,MultiEdit,NotebookEdit"
+
+      - if: always() && steps.prep.outputs.skip == 'false'
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          AGENT: ${{ matrix.agent }}
+          RUN_ID: ${{ steps.prep.outputs.run_id }}
+          OUTCOME: ${{ steps.claude.outcome }}
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: npm run --silent agent -- report "$AGENT" --run "$RUN_ID" --outcome "$OUTCOME" --exec-file "$EXEC_FILE"

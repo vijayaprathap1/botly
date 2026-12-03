@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/admin/demos": ["./node_modules/@sparticuz/chromium/bin/**"],
     "/app/admin/demos": ["./node_modules/@sparticuz/chromium/bin/**"],
+    // The agent page shows each agent's instructions.
+    "/app/admin/agents/[key]": ["./.claude/agents/*.md"],
   },
   // Knowledge uploads (PDF/DOCX/CSV) go through Server Actions.
   experimental: { serverActions: { bodySizeLimit: "5mb" } },
