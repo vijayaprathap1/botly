@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bot, Inbox, Lock } from "lucide-react";
+import { Bot, Inbox, KanbanSquare, Loader2, Lock } from "lucide-react";
 import { Badge, btn, Card, Notice, PageHeader } from "@/components/ui";
 import { AGENTS, agentHref, DEPARTMENTS } from "@/lib/agents";
 import { effective, getSettings, lastRuns, type AgentRun, type AgentSetting } from "@/lib/agent-ops/store";
@@ -24,7 +24,7 @@ async function salesStats() {
   return `${all.count ?? 0} prospects · ${due.count ?? 0} due today · ${drafts.count ?? 0} drafts to send`;
 }
 
-const RUNTIME_LABEL = { actions: "Scheduled (GitHub)", sales: "Sales agent", local: "Claude Code on your PC" } as const;
+const RUNTIME_LABEL = { actions: "Scheduled (GitHub)", sales: "Sales agent", build: "Builds approved work" } as const;
 
 export default async function AgentsPage() {
   await requireAdmin();
@@ -32,11 +32,15 @@ export default async function AgentsPage() {
   let settings = new Map<string, AgentSetting>();
   let runs = new Map<string, AgentRun>();
   let pending = 0;
+  let working: string[] = [];
+  let queued = 0;
   let notReady = false;
   try {
     settings = await getSettings(db);
     runs = await lastRuns(db);
     pending = (await db.from("agent_approvals").select("id", { count: "exact", head: true }).in("status", ["pending", "approved"])).count ?? 0;
+    working = ((await db.from("agent_runs").select("agent_key").eq("status", "running")).data ?? []).map((r) => r.agent_key as string);
+    queued = (await db.from("agent_tasks").select("id", { count: "exact", head: true }).eq("status", "queued")).count ?? 0;
   } catch {
     notReady = true;
   }
@@ -49,9 +53,14 @@ export default async function AgentsPage() {
         title="Agents"
         sub="Botly's internal team of AI agents. Only super admins see this; customers never do. Agents draft and propose; nothing leaves Botly or changes customer data until you approve it."
         actions={
-          <Link href="/app/admin/agents/approvals" className={btn.secondary}>
-            <Inbox className="h-4 w-4" />Approvals{pending ? ` (${pending})` : ""}
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/app/admin/agents/board" className={btn.brand}>
+              {working.length ? <Loader2 className="h-4 w-4 animate-spin" /> : <KanbanSquare className="h-4 w-4" />}Board{working.length ? ` · ${working.length} working` : queued ? ` · ${queued} queued` : ""}
+            </Link>
+            <Link href="/app/admin/agents/approvals" className={btn.secondary}>
+              <Inbox className="h-4 w-4" />Approvals{pending ? ` (${pending})` : ""}
+            </Link>
+          </div>
         }
       />
       {notReady ? (
@@ -61,7 +70,7 @@ export default async function AgentsPage() {
       ) : (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white p-4">
           <p className="text-[13.5px] text-zinc-600">
-            {masterOn ? "Agents are on. Each one runs only if you switched it on, at 07:00 IST on its schedule." : "All agents are stopped. Nothing runs, even on Run now."}
+            {masterOn ? "Agents are on. Each one you switched on runs at 07:00 IST on its schedule, then hands work to its teammates; follow it live on the Board." : "All agents are stopped. Nothing runs, even on Run now."}
           </p>
           <MasterSwitch on={masterOn} />
         </div>
@@ -81,7 +90,13 @@ export default async function AgentsPage() {
                       title={a.name}
                       actions={
                         a.runtime === "actions" ? (
-                          <Badge tone={e.enabled && masterOn ? "green" : "gray"} dot>{e.enabled ? e.cadence : "off"}</Badge>
+                          working.includes(a.key) ? (
+                            <Badge tone="amber" dot>working…</Badge>
+                          ) : (
+                            <Badge tone={e.enabled && masterOn ? "green" : "gray"} dot>{e.enabled ? e.cadence : "off"}</Badge>
+                          )
+                        ) : working.includes(a.key) ? (
+                          <Badge tone="amber" dot>building…</Badge>
                         ) : (
                           <Badge tone="gray"><Lock className="mr-1 inline h-3 w-3" />{RUNTIME_LABEL[a.runtime]}</Badge>
                         )
@@ -95,8 +110,10 @@ export default async function AgentsPage() {
                         <p className="text-[12px] text-zinc-500">
                           {a.runtime === "sales"
                             ? sales ?? "Run migration 0018 to set up the Sales agent."
-                            : a.runtime === "local"
-                              ? "Ask Claude Code: “use the fullstack-dev agent on issue #…”."
+                            : a.runtime === "build"
+                              ? last
+                                ? `Last build ${fmtDateTime(last.created_at)}: ${last.status === "done" ? last.summary ?? "done" : last.status}`
+                                : "Approve a GitHub issue with “build it”, or give it a task on the Board."
                               : last
                                 ? `Last run ${fmtDateTime(last.created_at)}: ${last.status === "done" ? last.summary ?? "done" : last.status}`
                                 : "Never run."}

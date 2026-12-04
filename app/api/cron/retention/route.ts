@@ -1,3 +1,4 @@
+import { emailDigest } from "@/lib/agent-ops/digest";
 import { cronAuthorized } from "@/lib/cron";
 import { sweepDemos } from "@/lib/demo/service";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -24,5 +25,10 @@ export async function GET(req: Request) {
     console.error("[cron/demos]", e instanceof Error ? e.message : e);
     return { expired: 0, deleted: 0 };
   });
-  return Response.json({ ok: true, purged: data, trialEmails: trial, demos });
+  // Agent team digest for the super admin (after the 07:00 IST agents pass).
+  const agentDigest = await emailDigest(supabaseAdmin()).catch((e) => {
+    console.error("[cron/agent-digest]", e instanceof Error ? e.message : e);
+    return { sent: false };
+  });
+  return Response.json({ ok: true, purged: data, trialEmails: trial, demos, agentDigest });
 }

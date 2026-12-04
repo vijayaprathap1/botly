@@ -1,13 +1,23 @@
-# Botly agent org. Runs the Claude Code agents in .claude/agents/*.md on the founder's
+# Botly agent team. Runs the Claude Code agents in .claude/agents/*.md on the founder's
 # Claude Code subscription (CLAUDE_CODE_OAUTH_TOKEN from `claude setup-token`).
 #
-# Safety: only the "prepare" and "report" steps get the Supabase service role. The Claude step
-# gets no database key, cannot run shell commands or edit code (allowlist below), and this job
-# has read-only repo permissions, so nothing it writes is pushed. Its proposed actions go to
-# the approval queue in Super admin → Agents → Approvals.
+# One pass: plan (what is due + queued tasks from the board, within the daily limit) → the
+# read-only agents one by one → builds (fullstack-dev opens a pull request) → chain (if the
+# agents handed new work to each other, start the next pass now instead of tomorrow).
+#
+# Safety:
+# - Only the prepare/report steps get the Supabase service role. Claude steps get no database key.
+# - Read-only agents cannot run shell commands or edit code, and their job cannot push.
+# - The builder edits code in a read-only job with a short list of commands (tests, typecheck,
+#   read-only git) and hands over a patch. A separate job with no AI in it refuses changes to
+#   .github/ and .env, pushes an agent/* branch and opens a pull request. Nothing merges or
+#   deploys: the founder merges.
 #
 # Secrets: CLAUDE_CODE_OAUTH_TOKEN, SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_SUPABASE_URL.
-# Variables (optional): NEXT_PUBLIC_APP_URL (for the DevOps health check), USD_INR.
+# Variables (optional): NEXT_PUBLIC_APP_URL, USD_INR, AGENTS_DAILY_LIMIT (default 8),
+#   AGENT_BASE_BRANCH (default dev).
+# Repo setting for builds: Settings → Actions → General → "Allow GitHub Actions to create and
+#   approve pull requests".
 
 name: Agents
 
@@ -17,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       agent:
-        description: "Agent key (empty = every agent that is due)"
+        description: "Agent key (empty = everything due + queued tasks)"
         required: false
         default: ""
       task:
@@ -32,12 +42,19 @@ concurrency:
   group: agents
   cancel-in-progress: false
 
+env:
+  NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+  AGENTS_DAILY_LIMIT: ${{ vars.AGENTS_DAILY_LIMIT }}
+
 jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      agents: ${{ steps.due.outputs.agents }}
+      jobs: ${{ steps.due.outputs.jobs }}
+      builds: ${{ steps.due.outputs.builds }}
+      started_at: ${{ steps.due.outputs.started_at }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -47,32 +64,34 @@ jobs:
       - run: npm ci --ignore-scripts
       - id: due
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ONLY: ${{ inputs.agent }}
         run: |
           # Not set up yet: skip quietly instead of failing every morning.
           if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ] || [ -z "$NEXT_PUBLIC_SUPABASE_URL" ]; then
             echo "::notice::Agents skipped: add the SUPABASE_SERVICE_ROLE_KEY and NEXT_PUBLIC_SUPABASE_URL repository secrets."
-            echo "agents=[]" >> "$GITHUB_OUTPUT"
+            { echo "jobs=[]"; echo "builds=[]"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ -n "$ONLY" ]; then npm run --silent agent -- due --only "$ONLY"; else npm run --silent agent -- due; fi
 
   run:
     needs: plan
-    if: needs.plan.outputs.agents != '' && needs.plan.outputs.agents != '[]'
+    if: needs.plan.outputs.jobs != '' && needs.plan.outputs.jobs != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      SUPABASE_SERVICE_ROLE_KEY: "" # set only on the steps that need it
     strategy:
       fail-fast: false
       max-parallel: 1 # one at a time: shares the subscription's usage limit
       matrix:
-        agent: ${{ fromJson(needs.plan.outputs.agents) }}
+        include: ${{ fromJson(needs.plan.outputs.jobs) }}
+    name: ${{ matrix.agent }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 200 # reviewers read recent commits
+          fetch-depth: 200 # reviewers read recent commits and PR branches
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -80,17 +99,24 @@ jobs:
       - run: npm ci --ignore-scripts
 
       - id: prep
+        name: Prepare snapshot
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
           USD_INR: ${{ vars.USD_INR }}
           AGENT: ${{ matrix.agent }}
+          TASK_ID: ${{ matrix.task }}
           TRIGGER: ${{ github.event_name == 'workflow_dispatch' && 'manual' || 'schedule' }}
           TASK: ${{ inputs.task }}
-        run: npm run --silent agent -- prepare "$AGENT" --trigger "$TRIGGER" --task "$TASK"
+        run: |
+          if [ -n "$TASK_ID" ]; then
+            npm run --silent agent -- prepare "$AGENT" --task-id "$TASK_ID"
+          else
+            npm run --silent agent -- prepare "$AGENT" --trigger "$TRIGGER" --task "$TASK"
+          fi
 
       - id: claude
+        name: Agent works
         if: steps.prep.outputs.skip == 'false'
         continue-on-error: true
         uses: anthropics/claude-code-action@v1
@@ -106,12 +132,202 @@ jobs:
             --allowedTools "${{ steps.prep.outputs.tools }}"
             --disallowedTools "Bash,Edit,MultiEdit,NotebookEdit"
 
-      - if: always() && steps.prep.outputs.skip == 'false'
+      - name: Save report
+        if: always() && steps.prep.outputs.skip == 'false'
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           AGENT: ${{ matrix.agent }}
           RUN_ID: ${{ steps.prep.outputs.run_id }}
           OUTCOME: ${{ steps.claude.outcome }}
           EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
         run: npm run --silent agent -- report "$AGENT" --run "$RUN_ID" --outcome "$OUTCOME" --exec-file "$EXEC_FILE"
+
+  build:
+    # Read-only: the agent edits a checkout and runs tests (code it wrote), so this job holds no
+    # token that can push. It hands its change to the publish job as a patch.
+    needs: [plan, run]
+    if: always() && needs.plan.outputs.builds != '' && needs.plan.outputs.builds != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_SERVICE_ROLE_KEY: "" # set only on the steps that need it
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJson(needs.plan.outputs.builds) }}
+    name: build ${{ matrix.task }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+
+      - id: prep
+        name: Prepare task
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          AGENT_BASE_BRANCH: ${{ vars.AGENT_BASE_BRANCH }}
+          TASK_ID: ${{ matrix.task }}
+        run: npm run --silent agent -- prepare fullstack-dev --task-id "$TASK_ID"
+
+      - name: Check out the branch
+        if: steps.prep.outputs.skip == 'false'
+        env:
+          BRANCH: ${{ steps.prep.outputs.branch }}
+          BASE: ${{ steps.prep.outputs.base }}
+        run: |
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+          else
+            git checkout -B "$BRANCH" "origin/$BASE"
+          fi
+          git rev-parse HEAD > agent-input/start-sha
+
+      - id: claude
+        name: Agent builds
+        if: steps.prep.outputs.skip == 'false'
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          prompt: |
+            Read agent-input/task.md and do exactly what it says. Your input data is
+            agent-input/snapshot.json. Write your result to agent-output/result.json.
+          claude_args: >-
+            --model ${{ steps.prep.outputs.model }}
+            --max-turns ${{ steps.prep.outputs.max_turns }}
+            --allowedTools "Read,Write,Edit,MultiEdit,Glob,Grep,Bash(npm test:*),Bash(npm run typecheck),Bash(npx vitest:*),Bash(npm run widget:size),Bash(git status:*),Bash(git diff:*),Bash(git log:*)"
+            --disallowedTools "WebFetch,WebSearch,NotebookEdit"
+
+      - name: Package the change
+        if: always() && steps.prep.outputs.skip == 'false'
+        env:
+          RUN_ID: ${{ steps.prep.outputs.run_id }}
+          OUTCOME: ${{ steps.claude.outcome }}
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+          BRANCH: ${{ steps.prep.outputs.branch }}
+          BASE: ${{ steps.prep.outputs.base }}
+          PR_URL: ${{ steps.prep.outputs.pr_url }}
+          TITLE: ${{ steps.prep.outputs.pr_title }}
+        run: |
+          mkdir -p out
+          git add -A -- . ':!agent-input' ':!agent-output' ':!out'
+          git diff --cached --binary "$(cat agent-input/start-sha)" > out/change.patch || true
+          cp agent-output/result.json out/ 2>/dev/null || true
+          [ -n "$EXEC_FILE" ] && [ -f "$EXEC_FILE" ] && cp "$EXEC_FILE" out/exec.json || true
+          node -e 'require("fs").writeFileSync("out/meta.json", JSON.stringify({run_id:process.env.RUN_ID,outcome:process.env.OUTCOME,branch:process.env.BRANCH,base:process.env.BASE,pr_url:process.env.PR_URL,title:process.env.TITLE}))'
+      - if: always() && steps.prep.outputs.skip == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.task }}
+          path: out/
+          retention-days: 7
+
+  publish:
+    # No AI here. Checks the patch, pushes the agent/* branch, opens the pull request, saves
+    # the report and queues the QA review. Never merges.
+    needs: [plan, build]
+    if: always() && needs.plan.outputs.builds != '' && needs.plan.outputs.builds != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJson(needs.plan.outputs.builds) }}
+    name: publish ${{ matrix.task }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - id: get
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: build-${{ matrix.task }}
+          path: out
+      - id: publish
+        name: Commit and open pull request
+        if: steps.get.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          meta() { node -e "process.stdout.write(String(require('./out/meta.json')['$1']||''))"; }
+          BRANCH=$(meta branch); BASE=$(meta base); EXISTING_PR=$(meta pr_url); TITLE=$(meta title)
+          { echo "run_id=$(meta run_id)"; echo "outcome=$(meta outcome)"; echo "branch=$BRANCH"; echo "base=$BASE"; } >> "$GITHUB_OUTPUT"
+          [[ "$BRANCH" =~ ^agent/[A-Za-z0-9._/-]+$ ]] || { echo "error=Refused branch name: $BRANCH" >> "$GITHUB_OUTPUT"; exit 0; }
+          [ "$(meta outcome)" = "success" ] || exit 0
+          [ -s out/change.patch ] || { echo "No changes."; exit 0; }
+          if git apply --numstat out/change.patch | awk '{print $3}' | grep -E '^(\.github/|\.env)'; then
+            echo "error=The build changed .github/ or .env files, which agents may not touch. Nothing was pushed." >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then git checkout -B "$BRANCH" "origin/$BRANCH"; else git checkout -B "$BRANCH" "origin/$BASE"; fi
+          git apply --index out/change.patch
+          git -c user.name="botly-agents" -c user.email="botly-agents@users.noreply.github.com" commit -q -m "$TITLE"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/${BRANCH}"
+          if [ -n "$EXISTING_PR" ]; then
+            url="$EXISTING_PR"
+          else
+            node -e "try{const r=require('./out/result.json');process.stdout.write(String(r.report_markdown||r.summary||''))}catch{}" > out/body.md
+            printf '\n\n---\nBuilt by the fullstack-dev agent. QA reviews it next on the Botly agent board. Review and merge yourself.\n' >> out/body.md
+            url=$(gh pr create --repo "$REPO" --base "$BASE" --head "$BRANCH" --title "$TITLE" --body-file out/body.md)
+          fi
+          echo "pr_url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Save report
+        if: always() && steps.publish.outputs.run_id != ''
+        env:
+          RUN_ID: ${{ steps.publish.outputs.run_id }}
+          OUTCOME: ${{ steps.publish.outputs.outcome }}
+          PR_URL: ${{ steps.publish.outputs.pr_url }}
+          STEP_ERROR: ${{ steps.publish.outputs.error || (steps.publish.outcome == 'failure' && 'Could not push the branch or open the pull request (see the GitHub run).' || '') }}
+          BRANCH: ${{ steps.publish.outputs.branch }}
+          BASE: ${{ steps.publish.outputs.base }}
+        run: |
+          mkdir -p agent-output
+          cp out/result.json agent-output/result.json 2>/dev/null || true
+          npm run --silent agent -- report fullstack-dev --run "$RUN_ID" --outcome "$OUTCOME" --exec-file out/exec.json --pr-url "$PR_URL" --branch "$BRANCH" --base "$BASE" --error "$STEP_ERROR"
+
+  chain:
+    needs: [plan, run, build, publish]
+    if: always() && ((needs.plan.outputs.jobs != '' && needs.plan.outputs.jobs != '[]') || (needs.plan.outputs.builds != '' && needs.plan.outputs.builds != '[]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - id: more
+        env:
+          SINCE: ${{ needs.plan.outputs.started_at }}
+        run: npm run --silent agent -- more --since "$SINCE"
+      - name: Start the next pass
+        if: steps.more.outputs.more == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run agents.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}"

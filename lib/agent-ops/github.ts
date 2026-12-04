@@ -11,13 +11,13 @@ export function githubConfig() {
   return { token, repo, ref, ready: token.length > 20 && /^[\w.-]+\/[\w.-]+$/.test(repo) };
 }
 
-async function gh(path: string, init: { method: string; body: unknown }) {
+async function gh(path: string, init: { method: string; body?: unknown }) {
   const { token, repo, ready } = githubConfig();
   if (!ready) throw new Error("GitHub is not set up: add GITHUB_AGENTS_TOKEN and GITHUB_AGENTS_REPO (see .env.example)");
   const res = await fetch(`${API}/repos/${repo}${path}`, {
     method: init.method,
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" },
-    body: JSON.stringify(init.body),
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new Error(`GitHub ${res.status}: ${(await res.text()).slice(0, 300)}`);
@@ -33,4 +33,37 @@ export async function dispatchAgent(agent: string, task: string) {
 export async function createIssue(title: string, body: string, labels: string[]): Promise<string> {
   const r = await gh("/issues", { method: "POST", body: { title, body, labels } });
   return String(r?.html_url ?? "");
+}
+
+/**
+ * Starts a pass of the agents workflow now (for one agent, or everything queued). Returns false
+ * instead of throwing when GitHub is not set up: queued work then waits for the 07:00 pass.
+ */
+export async function startPass(agent = ""): Promise<boolean> {
+  if (!githubConfig().ready) return false;
+  await dispatchAgent(agent, "");
+  return true;
+}
+
+export type JobProgress = {
+  name: string; status: string; conclusion: string | null; started_at: string | null; html_url: string;
+  steps: { name: string; status: string; conclusion: string | null }[];
+};
+
+// Workflow plumbing steps the founder does not need to see in the progress view.
+const NOISE = /^(Set up job|Complete job|Post |Run actions\/|Run npm ci)/;
+
+/** Jobs and steps of one agents workflow run (for the live progress view). Null if unavailable. */
+export async function workflowRunJobs(runUrl: string | null): Promise<JobProgress[] | null> {
+  const id = runUrl ? /\/actions\/runs\/(\d+)/.exec(runUrl)?.[1] : null;
+  if (!id || !githubConfig().ready) return null;
+  try {
+    const r = (await gh(`/actions/runs/${id}/jobs?per_page=50`, { method: "GET" })) as { jobs?: (JobProgress & { steps?: JobProgress["steps"] })[] } | null;
+    return (r?.jobs ?? []).map((j) => ({
+      name: j.name, status: j.status, conclusion: j.conclusion, started_at: j.started_at, html_url: j.html_url,
+      steps: (j.steps ?? []).filter((s) => !NOISE.test(s.name)).map((s) => ({ name: s.name, status: s.status, conclusion: s.conclusion })),
+    }));
+  } catch {
+    return null;
+  }
 }

@@ -4,15 +4,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AGENTS, agentByKey, isDue, type Cadence } from "@/lib/agents";
 import type { AgentOutput, ProposedAction } from "./output";
+import { finishTask, saveHandoffs, type AgentTask } from "./tasks";
 
 export type AgentSetting = { key: string; enabled: boolean; cadence: Cadence | null; max_turns: number | null; updated_at: string };
 export type AgentRun = {
-  id: string; created_at: string; finished_at: string | null; agent_key: string; trigger: "schedule" | "manual";
+  id: string; created_at: string; finished_at: string | null; agent_key: string; trigger: "schedule" | "manual" | "task"; task_id?: string | null;
   status: "running" | "done" | "failed"; summary: string | null; report_markdown: string | null; github_run_url: string | null;
   meta: Record<string, unknown>; error: string | null;
 };
 export type AgentApproval = {
-  id: string; created_at: string; run_id: string | null; agent_key: string; action_type: ProposedAction["type"]; title: string;
+  id: string; created_at: string; run_id: string | null; agent_key: string; action_type: Exclude<ProposedAction["type"], "handoff">; title: string;
   payload: Record<string, unknown>; status: "pending" | "approved" | "rejected" | "done" | "failed"; result: string | null; decided_at: string | null;
 };
 
@@ -61,8 +62,10 @@ export async function dueAgents(db: SupabaseClient, now = new Date()): Promise<s
   }).map((a) => a.key);
 }
 
-export async function startRun(db: SupabaseClient, key: string, trigger: "schedule" | "manual", githubRunUrl: string | null): Promise<string> {
-  const { data, error } = await db.from("agent_runs").insert({ agent_key: key, trigger, github_run_url: githubRunUrl }).select("id").single();
+export async function startRun(db: SupabaseClient, key: string, trigger: "schedule" | "manual" | "task", githubRunUrl: string | null, taskId: string | null = null): Promise<string> {
+  const row: Record<string, unknown> = { agent_key: key, trigger, github_run_url: githubRunUrl };
+  if (taskId) row.task_id = taskId;
+  const { data, error } = await db.from("agent_runs").insert(row).select("id").single();
   if (error || !data) throw new Error(`agent_runs insert: ${error?.message}`);
   return data.id as string;
 }
@@ -90,12 +93,14 @@ const ALLOWED: Record<string, ProposedAction["type"][]> = {
   "ui-ux-designer": ["github_issue", "note"],
   "bizdev-analyst": ["note"],
   "content-marketer": ["note"],
+  "fullstack-dev": ["note"],
 };
 
 export async function checkActions(db: SupabaseClient, key: string, actions: ProposedAction[]) {
   const ok: ProposedAction[] = [];
   const rejected: { title: string; reason: string }[] = [];
   for (const a of actions) {
+    if (a.type === "handoff") continue; // checked by saveHandoffs
     if (!(ALLOWED[key] ?? ["note"]).includes(a.type)) {
       rejected.push({ title: a.title, reason: `${key} may not propose ${a.type}` });
       continue;
@@ -116,14 +121,19 @@ export async function checkActions(db: SupabaseClient, key: string, actions: Pro
   return { ok, rejected };
 }
 
-export async function saveOutput(db: SupabaseClient, runId: string, key: string, out: AgentOutput, meta: Record<string, unknown>) {
+export async function saveOutput(db: SupabaseClient, runId: string, key: string, out: AgentOutput, meta: Record<string, unknown>, task: AgentTask | null = null) {
   const { ok, rejected } = await checkActions(db, key, out.actions);
+  const settings = await getSettings(db).catch(() => new Map<string, AgentSetting>());
+  const handoffs = out.actions.flatMap((a) => (a.type === "handoff" ? [{ title: a.title, to_agent: a.to_agent, brief: a.brief }] : []));
+  const h = handoffs.length ? await saveHandoffs(db, key, runId, task, handoffs, (k) => effective(settings, k).enabled) : { queued: 0, refused: [] };
+  rejected.push(...h.refused);
   if (ok.length) {
     const rows = ok.map(({ type, title, ...payload }) => ({ run_id: runId, agent_key: key, action_type: type, title, payload }));
     const { error } = await db.from("agent_approvals").insert(rows);
     if (error) throw new Error(`agent_approvals insert: ${error.message}`);
   }
   const note = rejected.length ? `\n\n---\n**Proposed actions not queued:**\n${rejected.map((r) => `- ${r.title}: ${r.reason}`).join("\n")}` : "";
-  await finishRun(db, runId, { status: "done", summary: out.summary, report_markdown: out.report_markdown + note, meta: { ...meta, queued: ok.length, rejected: rejected.length } });
-  return { queued: ok.length, rejected };
+  await finishRun(db, runId, { status: "done", summary: out.summary, report_markdown: out.report_markdown + note, meta: { ...meta, queued: ok.length, handoffs: h.queued, rejected: rejected.length } });
+  if (task) await finishTask(db, task.id, { status: "done", result_summary: out.summary });
+  return { queued: ok.length, handoffs: h.queued, rejected };
 }

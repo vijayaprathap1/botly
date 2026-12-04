@@ -15,6 +15,7 @@ import { AgentSettingsForm, RunNow } from "../client";
 export const metadata: Metadata = { title: "Agent" };
 
 const STATUS_TONE = { running: "amber", done: "green", failed: "red" } as const;
+const TRIGGER_LABEL = { schedule: "scheduled", manual: "run now", task: "task" } as const;
 
 async function promptText(key: string): Promise<string | null> {
   try {
@@ -45,8 +46,8 @@ export default async function AgentPage({ params }: { params: Promise<{ key: str
       <PageHeader title={agent.name} sub={<>{dept} · {agent.summary}</>} />
       {error || !e ? <Notice tone="red">Run <code className="font-mono text-[12px]">supabase/migrations/0019_agents.sql</code> first.</Notice> : null}
 
-      {agent.runtime === "local" ? (
-        <Notice tone="blue">This agent changes code, so it never runs on a schedule. In Claude Code on your machine, ask: “use the {agent.key} agent to implement issue #N”. It works on a branch; you review and open the PR.</Notice>
+      {agent.runtime === "build" ? (
+        <Notice tone="blue">This agent writes code, so it never runs on a schedule. It builds when you approve a GitHub issue with “build it” (or give it a task on the <Link className="underline" href="/app/admin/agents/board">Board</Link>): it works on a new agent/* branch, opens a pull request, and QA reviews it. Nothing merges until you merge it.</Notice>
       ) : e ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="Schedule">
@@ -59,7 +60,6 @@ export default async function AgentPage({ params }: { params: Promise<{ key: str
         </div>
       ) : null}
 
-      {agent.runtime === "actions" ? (
         <Card title="History" sub="Newest first. Proposed actions go to Approvals.">
           {runs.length ? (
             <div className="grid gap-2">
@@ -67,7 +67,7 @@ export default async function AgentPage({ params }: { params: Promise<{ key: str
                 <details key={r.id} className="rounded-lg border border-zinc-200 p-3">
                   <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-[13.5px]">
                     <Badge tone={STATUS_TONE[r.status]} dot>{r.status}</Badge>
-                    <span className="text-zinc-500">{fmtDateTime(r.created_at)} · {r.trigger}</span>
+                    <span className="text-zinc-500">{fmtDateTime(r.created_at)} · {TRIGGER_LABEL[r.trigger] ?? r.trigger}</span>
                     <span className="text-zinc-800">{r.summary ?? r.error ?? ""}</span>
                   </summary>
                   <div className="mt-3 grid gap-2 text-[12.5px] text-zinc-500">
@@ -75,6 +75,8 @@ export default async function AgentPage({ params }: { params: Promise<{ key: str
                       {typeof r.meta.turns === "number" ? `${r.meta.turns} turns · ` : ""}
                       {typeof r.meta.cost_usd_estimate === "number" ? `≈${fmtUsd(r.meta.cost_usd_estimate)} API-equivalent (covered by your subscription) · ` : ""}
                       {typeof r.meta.queued === "number" ? `${r.meta.queued} proposed actions` : ""}
+                      {typeof r.meta.handoffs === "number" && r.meta.handoffs ? ` · ${r.meta.handoffs} handed to teammates` : ""}
+                      {typeof r.meta.pr_url === "string" ? <> · <a className="underline" href={r.meta.pr_url} target="_blank" rel="noreferrer">Pull request</a></> : null}
                       {r.github_run_url ? <> · <a className="underline" href={r.github_run_url} target="_blank" rel="noreferrer">GitHub run</a></> : null}
                     </p>
                     {r.error ? <Notice tone="red">{r.error}</Notice> : null}
@@ -87,7 +89,6 @@ export default async function AgentPage({ params }: { params: Promise<{ key: str
             <p className="text-[13px] text-zinc-500">No runs yet.</p>
           )}
         </Card>
-      ) : null}
 
       <Card title="Instructions" sub={<>From <code className="font-mono">.claude/agents/{key}.md</code>. Edit that file to change how it works.</>}>
         {prompt ? <pre className="max-h-[500px] overflow-auto whitespace-pre-wrap text-[12.5px] text-zinc-700">{prompt}</pre> : <p className="text-[13px] text-zinc-500">The prompt file is not bundled with this deployment; read it in the repository.</p>}

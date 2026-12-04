@@ -6,8 +6,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { agentByKey, type Cadence } from "@/lib/agents";
 import { executeApproval } from "@/lib/agent-ops/approve";
-import { dispatchAgent } from "@/lib/agent-ops/github";
+import { startPass } from "@/lib/agent-ops/github";
 import { saveSetting, type AgentApproval } from "@/lib/agent-ops/store";
+import { createFounderTask } from "@/lib/agent-ops/tasks";
 import { requireAdmin } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -33,12 +34,60 @@ export async function saveAgentSettingAction(key: string, patch: { enabled?: boo
   }
 }
 
+const STARTED = "Started on GitHub. Follow it on the Board: it shows each step live.";
+const WAITS = "Queued. GitHub is not set up for Run now (GITHUB_AGENTS_TOKEN), so it runs in the 07:00 IST pass.";
+
 export async function runNowAction(key: string, task: string): Promise<ActionResult> {
   try {
     await requireAdmin();
     if (agentByKey(key)?.runtime !== "actions") throw new Error("This agent does not run in GitHub Actions");
-    await dispatchAgent(key, String(task ?? "").trim());
-    return { ok: true, message: "Started on GitHub. It appears in the history in a minute or two; reload to see it." };
+    const t = String(task ?? "").trim().slice(0, 2000);
+    await createFounderTask(supabaseAdmin(), { to: key, title: t ? t.slice(0, 120) : "Run now: standing job", brief: t || "Do your standing job on the latest data." });
+    const started = await startPass(key);
+    refresh();
+    return { ok: true, message: started ? STARTED : WAITS };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const GiveTask = z.object({ to: z.string(), title: z.string().trim().min(3).max(200), brief: z.string().trim().min(10).max(6000) });
+
+/** The founder gives any team agent a task (fullstack-dev included: that builds a pull request). */
+export async function giveTaskAction(input: { to: string; title: string; brief: string }): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    const p = GiveTask.parse(input);
+    const def = agentByKey(p.to);
+    if (!def || def.runtime === "sales") throw new Error("Pick a team agent");
+    await createFounderTask(supabaseAdmin(), { to: p.to, title: p.title, brief: p.brief });
+    const started = await startPass(p.to);
+    refresh();
+    return { ok: true, message: started ? STARTED : WAITS };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function cancelTaskAction(id: string): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    if (!z.string().uuid().safeParse(id).success) throw new Error("Bad id");
+    const { data } = await supabaseAdmin().from("agent_tasks").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("id", id).eq("status", "queued").select("id");
+    if (!data?.length) throw new Error("Only queued tasks can be cancelled");
+    refresh();
+    return { ok: true, message: "Cancelled." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Starts a pass for everything queued (after you switch an agent on, for example). */
+export async function startPassAction(): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    if (!(await startPass(""))) throw new Error("Add GITHUB_AGENTS_TOKEN and GITHUB_AGENTS_REPO in Vercel to start passes from here.");
+    return { ok: true, message: STARTED };
   } catch (e) {
     return fail(e);
   }
@@ -51,7 +100,7 @@ async function loadApproval(id: string): Promise<AgentApproval> {
   return data as AgentApproval;
 }
 
-export async function decideApprovalAction(id: string, decision: "approve" | "reject", body?: string): Promise<ActionResult> {
+export async function decideApprovalAction(id: string, decision: "approve" | "reject", body?: string, opts: { build?: boolean } = {}): Promise<ActionResult> {
   try {
     const s = await requireAdmin();
     const a = await loadApproval(id);
@@ -71,8 +120,25 @@ export async function decideApprovalAction(id: string, decision: "approve" | "re
       const r = await executeApproval(db, a, s.userId, { body: edited });
       const payload = edited && a.action_type === "message_draft" ? { ...a.payload, body: edited } : a.payload;
       await db.from("agent_approvals").update({ status: r.status, result: r.result, payload }).eq("id", id);
+      let message = r.result;
+      if (a.action_type === "github_issue" && opts.build) {
+        // The approved issue goes to the builder: it opens a pull request, QA reviews it, you merge.
+        const num = Number(/\/issues\/(\d+)/.exec(r.result)?.[1]) || undefined;
+        const issueBody = edited ?? String((a.payload as { body?: string }).body ?? "");
+        await createFounderTask(db, {
+          to: "fullstack-dev",
+          title: num ? `#${num} ${a.title}` : a.title,
+          brief: `Build this approved GitHub issue${r.result.startsWith("https://") ? ` (${r.result})` : ""}.
+
+# ${a.title}
+
+${issueBody}`,
+          context: { issue_url: r.result.startsWith("https://") ? r.result : null, issue_number: num ?? null },
+        });
+        message = (await startPass("fullstack-dev")) ? `${r.result} · Build started: follow it on the Board.` : `${r.result} · Build queued for the 07:00 pass.`;
+      }
       refresh();
-      return { ok: true, message: r.result };
+      return { ok: true, message };
     } catch (e) {
       await db.from("agent_approvals").update({ status: "failed", result: e instanceof Error ? e.message : String(e) }).eq("id", id);
       refresh();

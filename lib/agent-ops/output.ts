@@ -39,7 +39,15 @@ export const Note = z.object({
   body: z.string().trim().min(1).max(8000),
 });
 
-export const ProposedAction = z.discriminatedUnion("type", [KbAnswer, MessageDraft, GithubIssue, Note]);
+/** Work for another agent. Not an approval: it goes straight onto the task board. */
+export const Handoff = z.object({
+  type: z.literal("handoff"),
+  title,
+  to_agent: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/),
+  brief: z.string().trim().min(20).max(6000), // what to do and why, with the facts it needs
+});
+
+export const ProposedAction = z.discriminatedUnion("type", [KbAnswer, MessageDraft, GithubIssue, Note, Handoff]);
 export type ProposedAction = z.infer<typeof ProposedAction>;
 export type ActionType = ProposedAction["type"];
 
@@ -51,6 +59,18 @@ export const AgentOutput = z.object({
 export type AgentOutput = z.infer<typeof AgentOutput>;
 
 /** Text appended to every agent's task so the output always has the same shape. */
+export function outputInstructions(handoffTo: string[]): string {
+  const team = handoffTo.length
+    ? `
+
+## Handing work to the team
+You may hand work to: ${handoffTo.join(", ")}. Add at most 3 of these (only when the work really needs them, never just to keep busy):
+- {"type":"handoff","title":"…","to_agent":"<one of the above>","brief":"what to do, why, and the facts from your report it needs"}
+The other agent sees your brief and your report. Handoffs run automatically; every other action still waits for the founder.`
+    : "";
+  return OUTPUT_INSTRUCTIONS + team;
+}
+
 export const OUTPUT_INSTRUCTIONS = `
 ## Output (required)
 Write ONE file, \`agent-output/result.json\`, and nothing else outside \`agent-output/\`:

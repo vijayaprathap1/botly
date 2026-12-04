@@ -206,9 +206,45 @@ async function opsInput(db: SupabaseClient) {
   };
 }
 
-/** The input file for one agent. `task` is the founder's request on a manual run. */
-export async function buildSnapshot(db: SupabaseClient, key: string, task: string | null): Promise<Record<string, unknown> & { skip?: string }> {
-  const base = { agent: key, task: task || null, today: new Date().toISOString().slice(0, 10) };
+// Never starts with "-", so git cannot read a branch name as an option.
+export const SAFE_REF = /^\w[\w./-]{0,119}$/;
+
+/** The diff of a pull request branch against its base, for QA's review. */
+function branchDiff(branch: string, base: string) {
+  if (!SAFE_REF.test(branch) || !SAFE_REF.test(base) || branch.includes("..")) return null;
+  git(["fetch", "--no-tags", "origin", base, branch]);
+  const range = `origin/${base}...origin/${branch}`;
+  return {
+    branch,
+    base,
+    log: cut(git(["log", "--format=%h %s", range]), 5000),
+    stat: cut(git(["diff", "--stat", range]), 5000),
+    diff: cut(git(["diff", range, "--", ".", ":(exclude)package-lock.json", ":(exclude)public/*"]), 120_000),
+  };
+}
+
+/** What every team agent sees: this week's goals and the work in flight. */
+async function teamContext(db: SupabaseClient) {
+  const [memo, open] = await Promise.all([
+    recentReports(db, ["ceo-strategist"], 1, 3000),
+    db.from("agent_tasks").select("from_agent, to_agent, title, status").in("status", ["queued", "running"]).order("created_at").limit(20),
+  ]);
+  return { weekly_goals_from_ceo: memo[0] ?? null, team_tasks_in_progress: open.data ?? [] };
+}
+
+export type TaskInput = {
+  id: string; from_agent: string; title: string; brief: string; context: Record<string, unknown>;
+  source_report: { agent: string; summary: string | null; report: string } | null;
+};
+
+/**
+ * The input file for one agent. `task` is the founder's request on a manual run; `handed` is
+ * the task-board item this run works on (with the report of the agent that handed it over).
+ */
+export async function buildSnapshot(db: SupabaseClient, key: string, task: string | null, handed: TaskInput | null = null): Promise<Record<string, unknown> & { skip?: string }> {
+  const team = await teamContext(db).catch(() => null);
+  const base = { agent: key, task: task || null, today: new Date().toISOString().slice(0, 10), team, handed_to_you: handed };
+  const pr = handed?.context as { branch?: string; base?: string; pr_url?: string } | undefined;
   switch (key) {
     case "ceo-strategist":
       return { ...base, metrics: await platformMetrics(db), recent_agent_reports: await recentReports(db, null, 12, 1500), your_last_memos: await recentReports(db, ["ceo-strategist"], 2) };
@@ -222,21 +258,27 @@ export async function buildSnapshot(db: SupabaseClient, key: string, task: strin
     case "solution-architect":
     case "ui-ux-designer":
       return { ...base, metrics: await platformMetrics(db), recent_commits: recentCommits(30, false), your_last_outputs: await recentReports(db, [key], 2, 2000) };
+    case "fullstack-dev":
+      return { ...base, metrics: null };
     case "qa-security-reviewer": {
-      const commits = recentCommits(task ? 7 : 1, true);
-      if (!commits.log.trim() && !task) return { ...base, skip: "No commits since the last review." };
+      if (pr?.branch) {
+        const d = branchDiff(pr.branch, pr.base ?? "dev");
+        if (d) return { ...base, pull_request: { url: pr.pr_url ?? null, ...d } };
+      }
+      const commits = recentCommits(task || handed ? 7 : 1, true);
+      if (!commits.log.trim() && !task && !handed) return { ...base, skip: "No commits since the last review." };
       return { ...base, commits };
     }
     case "devops-sre":
       return { ...base, ...(await opsInput(db)) };
     case "customer-success": {
       const input = await customerSuccessInput(db);
-      if (!input.bots.length && !task) return { ...base, skip: "No live assistant has open unanswered questions." };
+      if (!input.bots.length && !task && !handed) return { ...base, skip: "No live assistant has open unanswered questions." };
       return { ...base, ...input };
     }
     case "followup-closer": {
       const input = await trialInput(db);
-      if (!input.trial_workspaces.length && !task) return { ...base, skip: "No workspace is in a trial." };
+      if (!input.trial_workspaces.length && !task && !handed) return { ...base, skip: "No workspace is in a trial." };
       return { ...base, ...input };
     }
     default:

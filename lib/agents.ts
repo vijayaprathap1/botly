@@ -4,11 +4,16 @@
 //   (.github/workflows/agents.yml) on the founder's Claude Code subscription. It gets a redacted
 //   snapshot, returns a report + proposed actions, and every action waits in the approval queue.
 // runtime "sales": handled by the Sales agent's own pipeline (/app/admin/agents/sales).
-// runtime "local": changes code, so it runs only in Claude Code on the founder's machine.
+// runtime "build": writes code. Runs in GitHub Actions only for a task the founder approved (an
+//   approved GitHub issue, or a task they gave it), on a new branch, and opens a pull request.
+//   It never merges or deploys: the founder merges.
+//
+// Agents work as a team through the task board (agent_tasks): a run can hand work to the agents
+// listed in HANDOFFS below, and the workflow runs queued tasks on its next pass.
 
 export type Department = "leadership" | "architecture" | "engineering" | "growth";
 export type Cadence = "daily" | "weekly" | "monthly" | "manual";
-export type Runtime = "actions" | "sales" | "local";
+export type Runtime = "actions" | "sales" | "build";
 
 export type AgentDef = {
   key: string;
@@ -43,8 +48,8 @@ export const AGENTS: AgentDef[] = [
   { key: "ui-ux-designer", name: "UI/UX Designer", department: "architecture", runtime: "actions", cadence: "manual",
     summary: "Widget and dashboard design specs that fit the current widget code and size budget." },
 
-  { key: "fullstack-dev", name: "Full-Stack Dev", department: "engineering", runtime: "local", cadence: "manual",
-    summary: "Implements an approved issue on a branch. Runs in Claude Code on your machine; you open the PR." },
+  { key: "fullstack-dev", name: "Full-Stack Dev", department: "engineering", runtime: "build", cadence: "manual",
+    summary: "Builds an approved issue on a new branch and opens a pull request. QA reviews it; you merge." },
   { key: "qa-security-reviewer", name: "QA & Security Reviewer", department: "engineering", runtime: "actions", cadence: "daily",
     summary: "Reviews yesterday's commits for org data leaks, XSS, prompt injection and missing admin checks." },
   { key: "devops-sre", name: "DevOps & SRE", department: "engineering", runtime: "actions", cadence: "weekly",
@@ -63,6 +68,24 @@ export const AGENTS: AgentDef[] = [
   { key: "content-marketer", name: "Content Marketer", department: "growth", runtime: "actions", cadence: "weekly",
     summary: "LinkedIn posts and comparison-page drafts built only from real, aggregated Botly numbers." },
 ];
+
+/**
+ * Who may hand work to whom. Handoffs between agents run automatically (reports, PRDs, ADRs,
+ * specs); anything that leaves Botly or changes real data still waits in Approvals. Code is
+ * built only from an approved issue, so no agent hands to fullstack-dev except QA asking for
+ * fixes on a pull request that is already being built.
+ */
+export const HANDOFFS: Record<string, string[]> = {
+  "ceo-strategist": ["product-manager", "content-marketer", "cto-advisor", "bizdev-analyst"],
+  "product-manager": ["system-architect", "ui-ux-designer"],
+  "cto-advisor": ["system-architect"],
+  "bizdev-analyst": ["product-manager", "content-marketer"],
+  "system-architect": ["ui-ux-designer"],
+  "devops-sre": ["system-architect"],
+  "customer-success": ["product-manager"],
+  "followup-closer": ["solution-architect"],
+  "qa-security-reviewer": ["fullstack-dev"],
+};
 
 export const agentByKey = (key: string): AgentDef | undefined => AGENTS.find((a) => a.key === key);
 export const SALES_HREF = "/app/admin/agents/sales";

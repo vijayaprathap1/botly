@@ -1,9 +1,10 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
 import { CopyButton } from "@/components/client";
 import { btn, inputClass, Notice } from "@/components/ui";
 import type { Cadence } from "@/lib/agents";
-import { decideApprovalAction, markSentAction, runNowAction, saveAgentSettingAction, type ActionResult } from "./actions";
+import { cancelTaskAction, decideApprovalAction, giveTaskAction, markSentAction, runNowAction, saveAgentSettingAction, startPassAction, type ActionResult } from "./actions";
 
 function useAction() {
   const [pending, start] = useTransition();
@@ -73,14 +74,21 @@ export function ApprovalActions({ id, type, status, body }: { id: string; type: 
   const a = useAction();
   const [text, setText] = useState(body);
   const editable = status === "pending" && type !== "note";
+  const [build, setBuild] = useState(true);
   return (
     <div className="grid gap-2">
       {editable ? <textarea rows={Math.min(12, Math.max(3, text.split("\n").length + 1))} className={`${inputClass} font-mono text-[12.5px]`} value={text} onChange={(e) => setText(e.target.value)} /> : <pre className="whitespace-pre-wrap rounded-lg bg-zinc-50 p-3 text-[12.5px] text-zinc-700">{text}</pre>}
+      {type === "github_issue" && status === "pending" ? (
+        <label className="flex items-center gap-2 text-[13px] text-zinc-600">
+          <input type="checkbox" checked={build} onChange={(e) => setBuild(e.target.checked)} />
+          Then build it: Full-Stack Dev opens a pull request, QA reviews it, you merge
+        </label>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         {status === "pending" ? (
           <>
-            <button className={btn.brand} disabled={a.pending} onClick={() => a.run(() => decideApprovalAction(id, "approve", text !== body ? text : undefined))}>
-              {type === "kb_answer" ? "Approve and add to knowledge" : type === "github_issue" ? "Approve and open issue" : type === "message_draft" ? "Approve draft" : "Mark read"}
+            <button className={btn.brand} disabled={a.pending} onClick={() => a.run(() => decideApprovalAction(id, "approve", text !== body ? text : undefined, { build: type === "github_issue" && build }))}>
+              {type === "kb_answer" ? "Approve and add to knowledge" : type === "github_issue" ? (build ? "Approve, open issue and build" : "Approve and open issue") : type === "message_draft" ? "Approve draft" : "Mark read"}
             </button>
             {type !== "note" ? <button className={btn.secondary} disabled={a.pending} onClick={() => a.run(() => decideApprovalAction(id, "reject"))}>Reject</button> : null}
           </>
@@ -92,6 +100,68 @@ export function ApprovalActions({ id, type, status, body }: { id: string; type: 
           </>
         ) : null}
       </div>
+      {a.msg}
+    </div>
+  );
+}
+
+/** Reloads the server data every few seconds while agents are working. */
+export function AutoRefresh({ active, seconds = 8 }: { active: boolean; seconds?: number }) {
+  const router = useRouter();
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => router.refresh(), seconds * 1000);
+    return () => clearInterval(t);
+  }, [active, seconds, router]);
+  return active ? (
+    <span className="inline-flex items-center gap-1.5 text-[12px] text-zinc-500">
+      <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />Live · updates every {seconds}s
+    </span>
+  ) : null;
+}
+
+export function GiveTask({ agents }: { agents: { key: string; name: string }[] }) {
+  const a = useAction();
+  const [to, setTo] = useState(agents[0]?.key ?? "");
+  const [title, setTitle] = useState("");
+  const [brief, setBrief] = useState("");
+  return (
+    <div className="grid gap-2">
+      <div className="flex flex-wrap gap-2">
+        <select className={`${inputClass} w-56`} value={to} onChange={(e) => setTo(e.target.value)}>
+          {agents.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
+        </select>
+        <input className={`${inputClass} min-w-[240px] flex-1`} placeholder="Task title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+      </div>
+      <textarea rows={3} className={inputClass} placeholder="What should it do, and why? The agent may hand parts to its teammates." value={brief} maxLength={6000} onChange={(e) => setBrief(e.target.value)} />
+      {to === "fullstack-dev" ? <p className="text-[12.5px] text-amber-700">Full-Stack Dev writes code: it opens a pull request on a new branch. QA reviews it; nothing merges until you do.</p> : null}
+      <div>
+        <button className={btn.brand} disabled={a.pending || title.trim().length < 3 || brief.trim().length < 10} onClick={() => a.run(async () => {
+          const r = await giveTaskAction({ to, title, brief });
+          if (r.ok) { setTitle(""); setBrief(""); }
+          return r;
+        })}>{a.pending ? "Starting…" : "Give task"}</button>
+      </div>
+      {a.msg}
+    </div>
+  );
+}
+
+export function CancelTask({ id }: { id: string }) {
+  const a = useAction();
+  return (
+    <span className="inline-grid gap-1">
+      <button className="text-[12px] text-zinc-500 underline hover:text-red-600" disabled={a.pending} onClick={() => a.run(() => cancelTaskAction(id))}>Cancel</button>
+      {a.msg}
+    </span>
+  );
+}
+
+export function StartPass() {
+  const a = useAction();
+  return (
+    <div className="grid gap-2">
+      <button className={btn.secondary} disabled={a.pending} onClick={() => a.run(() => startPassAction())}>{a.pending ? "Starting…" : "Run queued tasks now"}</button>
       {a.msg}
     </div>
   );

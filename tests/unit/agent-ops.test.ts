@@ -56,3 +56,39 @@ describe("redact", () => {
     expect(redact("price for 2 teeth?")).toBe("price for 2 teeth?");
   });
 });
+
+describe("agent team", () => {
+  it("only hands work along the allowed paths", async () => {
+    const { handoffProblem } = await import("@/lib/agent-ops/tasks");
+    const on = () => true;
+    expect(handoffProblem({ from: "ceo-strategist", to: "product-manager", parentDepth: 0, chainPairs: new Set(), enabled: on })).toBeNull();
+    expect(handoffProblem({ from: "customer-success", to: "fullstack-dev", parentDepth: 0, chainPairs: new Set(), enabled: on })).toMatch(/may not/);
+    expect(handoffProblem({ from: "product-manager", to: "ui-ux-designer", parentDepth: 0, chainPairs: new Set(), enabled: () => false })).toMatch(/switched off/);
+  });
+  it("stops long chains and ping-pong", async () => {
+    const { handoffProblem, MAX_DEPTH } = await import("@/lib/agent-ops/tasks");
+    const on = () => true;
+    expect(handoffProblem({ from: "ceo-strategist", to: "product-manager", parentDepth: MAX_DEPTH, chainPairs: new Set(), enabled: on })).toMatch(/steps long/);
+    expect(handoffProblem({ from: "qa-security-reviewer", to: "fullstack-dev", parentDepth: 1, chainPairs: new Set(["qa-security-reviewer>fullstack-dev"]), enabled: on })).toMatch(/already/);
+  });
+  it("never lets an agent hand work to the builder except QA", async () => {
+    const { HANDOFFS } = await import("@/lib/agents");
+    for (const [from, to] of Object.entries(HANDOFFS)) if (from !== "qa-security-reviewer") expect(to, from).not.toContain("fullstack-dev");
+    for (const to of Object.values(HANDOFFS).flat()) expect(AGENTS.find((a) => a.key === to)?.runtime, to).not.toBe("sales");
+  });
+  it("accepts a handoff in the output contract", () => {
+    expect(AgentOutput.safeParse({ summary: "Memo done", report_markdown: "#", actions: [{ type: "handoff", title: "PRD for after-hours", to_agent: "product-manager", brief: "Write a PRD for after-hours lead capture: 40% of leads arrive 8pm-8am." }] }).success).toBe(true);
+    expect(AgentOutput.safeParse({ summary: "Memo done", report_markdown: "#", actions: [{ type: "handoff", title: "PRD", to_agent: "Bad Agent", brief: "short" }] }).success).toBe(false);
+  });
+  it("computes the IST day start", async () => {
+    const { istDayStart } = await import("@/lib/agent-ops/tasks");
+    expect(istDayStart(new Date("2026-12-04T01:30:00Z"))).toBe("2026-12-03T18:30:00.000Z");
+    expect(istDayStart(new Date("2026-12-03T19:00:00Z"))).toBe("2026-12-03T18:30:00.000Z");
+  });
+  it("writes a digest", async () => {
+    const { digestLines } = await import("@/lib/agent-ops/digest");
+    const lines = digestLines({ since: "", done: [{ agent: "CEO Strategist", summary: "Memo" }], failed: [], handoffs: [{ from: "CEO Strategist", to: "Product Manager", title: "PRD", status: "queued" }], prs: [], waiting: [{ title: "Sunday hours", type: "kb_answer" }], queued: 1, running: 0 });
+    expect(lines[0]).toContain("1 runs finished");
+    expect(lines.join("\n")).toContain("Sunday hours (kb answer)");
+  });
+});
