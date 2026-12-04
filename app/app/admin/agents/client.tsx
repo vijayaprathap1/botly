@@ -207,12 +207,14 @@ export function LiveFeed({ runIds, names, children }: { runIds: string[]; names:
     <div className="grid gap-3">
       {runs.map((run) => {
         const last = run.events[run.events.length - 1];
+        // The agent is done once it reports Finished/Stopped; its report is saved when the pass ends.
+        const finished = last?.kind === "status" && /^(Finished|Stopped)/.test(last.text);
         return (
           <div key={run.id} className="grid gap-2 rounded-lg border border-zinc-200 bg-zinc-950 p-3 font-mono text-[12px] text-zinc-300">
             <div className="flex flex-wrap items-center gap-2 font-sans text-[13px] text-white">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+              <span className={`h-2 w-2 rounded-full ${finished ? "bg-sky-400" : "animate-pulse bg-emerald-400"}`} />
               <b>{names[run.agent_key] ?? run.agent_key}</b>
-              <span className="text-zinc-400">working for {ago(run.created_at, now)}</span>
+              <span className="text-zinc-400">{finished ? `finished · report saves when this pass ends` : `working for ${ago(run.created_at, now)}`}</span>
               {last ? <span className="ml-auto text-zinc-400">last activity {ago(last.at, now)} ago</span> : null}
             </div>
             <div className="flex max-h-72 flex-col-reverse overflow-y-auto">

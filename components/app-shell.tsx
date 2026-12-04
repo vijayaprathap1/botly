@@ -27,6 +27,8 @@ function NavItem({ href, icon: Icon, label, active, onClick }: { href: string; i
       href={href}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
+      data-nav=""
+      data-active={active ? "" : undefined}
       className={`group flex h-8 items-center gap-2.5 rounded-md px-2 text-[13.5px] font-medium transition ${
         active ? "bg-white text-zinc-950 shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-zinc-200/80" : "text-zinc-600 hover:bg-zinc-200/50 hover:text-zinc-900"
       }`}
@@ -94,7 +96,6 @@ export function AppShell(p: ShellProps) {
           {p.isAdmin ? <NavItem href="/app/admin" icon={Crown} label="Super admin" active={path === "/app/admin"} onClick={close} /> : null}
           {p.isAdmin ? <NavItem href="/app/admin/demos" icon={Presentation} label="Demos" active={is("/app/admin/demos")} onClick={close} /> : null}
           {p.isAdmin ? <NavItem href="/app/admin/agents" icon={Workflow} label="Agents" active={is("/app/admin/agents")} onClick={close} /> : null}
-          {p.isAdmin ? <NavItem href="/app/admin/agents" icon={Bot} label="Agents" active={is("/app/admin/agents")} onClick={close} /> : null}
           {p.isAdmin || p.bots.length > 1 ? <NavItem href="/app" icon={LayoutGrid} label={p.isAdmin ? "All assistants" : "Assistants"} active={path === "/app"} onClick={close} /> : null}
         </div>
         {botId ? (
@@ -147,12 +148,12 @@ export function AppShell(p: ShellProps) {
   );
 
   return (
-    <div className="min-h-dvh lg:pl-60">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-zinc-200/80 bg-zinc-50 lg:block print:hidden">{sidebar}</aside>
+    <div className={`min-h-dvh lg:pl-60 ${p.isAdmin ? "admin-theme" : ""}`}>
+      <aside data-shell="sidebar" className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-zinc-200/80 bg-zinc-50 lg:block print:hidden">{sidebar}</aside>
       {open ? (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="absolute inset-0 bg-zinc-950/30 backdrop-blur-[2px]" onClick={close} />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85%] bg-zinc-50 shadow-xl">{sidebar}</aside>
+          <aside data-shell="sidebar" className="absolute inset-y-0 left-0 w-72 max-w-[85%] bg-zinc-50 shadow-xl">{sidebar}</aside>
         </div>
       ) : null}
       <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-zinc-200/80 bg-white/85 px-4 backdrop-blur lg:hidden print:hidden">

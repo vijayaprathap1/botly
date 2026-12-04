@@ -39,19 +39,19 @@ function jobFor(run: AgentRun, jobs: JobProgress[] | null): JobProgress | null {
 }
 
 function DigestSummary({ d }: { d: Digest }) {
-  const stat = (n: number, label: string, tone = "text-zinc-900") => (
-    <div className="rounded-lg border border-zinc-200 bg-white p-3">
-      <p className={`text-[20px] font-semibold ${tone}`}>{n}</p>
+  const stat = (n: number, label: string, tone: string, line: string) => (
+    <div className={`relative overflow-hidden rounded-xl border border-zinc-200 bg-white p-3.5 before:absolute before:inset-x-0 before:top-0 before:h-[2px] before:bg-linear-to-r before:content-[''] ${line}`}>
+      <p className={`text-[24px] font-semibold tracking-[-0.02em] ${tone}`}>{n}</p>
       <p className="text-[12px] text-zinc-500">{label}</p>
     </div>
   );
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-      {stat(d.done.length, "runs done (24 h)", "text-emerald-700")}
-      {stat(d.handoffs.length, "handoffs between agents")}
-      {stat(d.prs.length, "pull requests opened")}
-      {stat(d.waiting.length, "waiting for you", d.waiting.length ? "text-amber-700" : "text-zinc-900")}
-      {stat(d.failed.length, "failed", d.failed.length ? "text-red-700" : "text-zinc-900")}
+      {stat(d.done.length, "runs done (24 h)", "text-emerald-700", "before:from-emerald-500 before:to-teal-300")}
+      {stat(d.handoffs.length, "handoffs between agents", "text-violet-300", "before:from-violet-500 before:to-fuchsia-400")}
+      {stat(d.prs.length, "pull requests opened", "text-sky-300", "before:from-sky-500 before:to-cyan-300")}
+      {stat(d.waiting.length, "waiting for you", d.waiting.length ? "text-amber-700" : "text-zinc-900", "before:from-amber-400 before:to-orange-400")}
+      {stat(d.failed.length, "failed", d.failed.length ? "text-red-700" : "text-zinc-900", "before:from-rose-500 before:to-pink-400")}
     </div>
   );
 }

@@ -203,3 +203,162 @@ html:has(.home) {
     transition: none !important;
   }
 }
+
+/* ───────────────────────── Super admin dark theme ("Botly Night") ─────────────────────────
+   Applied by AppShell only when the signed-in user is a super admin; owners keep the light UI.
+   The dashboard is written with Tailwind's zinc-* / white utilities, so this theme remaps those
+   variables inside .admin-theme instead of touching every page. Rules here are unlayered on
+   purpose so they win over Tailwind's utility layer. */
+.admin-theme {
+  color-scheme: dark;
+  /* Surfaces, from deepest to most raised */
+  --adm-bg: #0a0c17;
+  --adm-sidebar: #0c0f1e;
+  --adm-card: #11152a;
+  --adm-raised: #161b33;
+  --adm-line: #232a47;
+  /* Accents */
+  --adm-violet: #8b5cf6;
+  --adm-indigo: #6366f1;
+  --adm-teal: #2dd4bf;
+  --adm-cyan: #22d3ee;
+  --adm-pink: #f472b6;
+  --adm-grad: linear-gradient(135deg, #8b5cf6 0%, #6366f1 45%, #06b6d4 100%);
+  --adm-grad-brand: linear-gradient(135deg, #14b8a6 0%, #0ea5e9 55%, #6366f1 100%);
+
+  /* zinc, remapped: low numbers are dark surfaces/borders, high numbers are light text */
+  --color-zinc-50: #141932;
+  --color-zinc-100: #1a2039;
+  --color-zinc-200: #252c4a;
+  --color-zinc-300: #343d61;
+  --color-zinc-400: #6e76a0;
+  --color-zinc-500: #9098c0;
+  --color-zinc-600: #abb1d4;
+  --color-zinc-700: #c3c8e6;
+  --color-zinc-800: #dadef3;
+  --color-zinc-900: #eceefb;
+  --color-zinc-950: #f8f9ff;
+
+  /* Brand teal, brighter for dark backgrounds */
+  --color-brand-50: #0b2a2c;
+  --color-brand-100: #0e3838;
+  --color-brand-200: #145652;
+  --color-brand-300: #2dd4bf;
+  --color-brand-400: #5eead4;
+  --color-brand-500: #2dd4bf;
+  --color-brand-600: #14b8a6;
+  --color-brand-700: #5eead4;
+  --color-brand-800: #99f6e4;
+  --color-brand-900: #ccfbf1;
+
+  /* Status tints: dark washes for backgrounds, light shades for text */
+  --color-emerald-50: #0b2620;
+  --color-emerald-100: #0f332a;
+  --color-emerald-200: #18493b;
+  --color-emerald-700: #6ee7b7;
+  --color-emerald-800: #a7f3d0;
+  --color-emerald-900: #d1fae5;
+  --color-amber-50: #261d0c;
+  --color-amber-100: #33270f;
+  --color-amber-200: #4d3a14;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-amber-900: #fef3c7;
+  --color-red-50: #2a1016;
+  --color-red-100: #37141c;
+  --color-red-200: #561e2a;
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+  --color-red-900: #fee2e2;
+  --color-sky-50: #0b2233;
+  --color-sky-200: #14405e;
+  --color-sky-700: #7dd3fc;
+
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.02) inset, 0 10px 30px -18px rgb(0 0 0 / 0.8);
+  --shadow-raised: 0 0 0 1px rgb(255 255 255 / 0.03) inset, 0 16px 40px -16px rgb(0 0 0 / 0.85);
+  --shadow-float: 0 30px 80px -20px rgb(0 0 0 / 0.9);
+
+  color: var(--color-zinc-900);
+  background:
+    radial-gradient(1100px 600px at 0% -10%, rgb(139 92 246 / 0.16), transparent 60%),
+    radial-gradient(900px 520px at 100% -5%, rgb(20 184 166 / 0.12), transparent 60%),
+    radial-gradient(800px 500px at 50% 110%, rgb(236 72 153 / 0.07), transparent 60%),
+    var(--adm-bg);
+  background-attachment: fixed;
+}
+body:has(.admin-theme) { background: #0a0c17; }
+.admin-theme ::selection { background: rgb(139 92 246 / 0.45); color: #fff; }
+.admin-theme :focus-visible { outline-color: var(--adm-violet); }
+
+/* Cards, inputs and anything else written as bg-white */
+.admin-theme .bg-white {
+  background-color: var(--adm-card);
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.025), transparent 120px);
+}
+.admin-theme .bg-white\/85 { background-color: rgb(10 12 23 / 0.85); }
+.admin-theme .hover\:bg-white:hover { background-color: var(--adm-raised); }
+.admin-theme .bg-zinc-950\/30 { background-color: rgb(0 0 0 / 0.55); }
+
+/* Dark islands (live feed, code blocks, dark chips): keep their original look */
+.admin-theme .bg-zinc-800,
+.admin-theme .bg-zinc-900,
+.admin-theme .bg-zinc-950 {
+  --color-zinc-50: oklch(98.5% 0 0);
+  --color-zinc-100: oklch(96.7% 0.001 286.375);
+  --color-zinc-200: oklch(92% 0.004 286.32);
+  --color-zinc-300: oklch(87.1% 0.006 286.286);
+  --color-zinc-400: oklch(70.5% 0.015 286.067);
+  --color-zinc-500: oklch(55.2% 0.016 285.938);
+  --color-zinc-600: oklch(44.2% 0.017 285.786);
+  --color-zinc-700: oklch(37% 0.013 285.805);
+  --color-zinc-800: oklch(27.4% 0.006 286.033);
+  --color-zinc-900: oklch(21% 0.006 285.885);
+  --color-zinc-950: oklch(14.1% 0.005 285.823);
+}
+.admin-theme .bg-zinc-950 { background-color: #060812; border-color: var(--adm-line); }
+
+/* Primary actions get the gradient */
+.admin-theme .bg-zinc-900.text-white,
+.admin-theme .bg-brand-600 {
+  background-color: transparent;
+  background-image: var(--adm-grad);
+  color: #fff;
+  box-shadow: 0 8px 24px -10px rgb(99 102 241 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.08) inset;
+}
+.admin-theme .bg-brand-600 { background-image: var(--adm-grad-brand); box-shadow: 0 8px 24px -10px rgb(20 184 166 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08) inset; }
+.admin-theme .hover\:bg-zinc-800:hover,
+.admin-theme .hover\:bg-brand-700:hover { filter: brightness(1.12); }
+.admin-theme .bg-brand-700 { background-color: #0d9488; }
+.admin-theme .bg-red-700,
+.admin-theme .hover\:bg-red-700:hover { background-color: #b91c1c; }
+
+/* Sidebar */
+.admin-theme [data-shell="sidebar"] {
+  background: linear-gradient(180deg, #0e1124 0%, var(--adm-sidebar) 100%);
+  border-color: var(--adm-line);
+}
+.admin-theme [data-nav][data-active] {
+  background: linear-gradient(90deg, rgb(139 92 246 / 0.22), rgb(99 102 241 / 0.08));
+  color: #fff;
+  box-shadow: 0 0 0 1px rgb(139 92 246 / 0.35) inset;
+  position: relative;
+}
+.admin-theme [data-nav][data-active]::before {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--adm-grad);
+}
+.admin-theme [data-nav][data-active] svg { color: #c4b5fd; }
+
+/* Page titles: a soft gradient, only on the main heading */
+.admin-theme main h1 {
+  background: linear-gradient(90deg, #ffffff 0%, #ddd6fe 55%, #a5f3fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}

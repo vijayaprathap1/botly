@@ -24,6 +24,15 @@ async function salesStats() {
   return `${all.count ?? 0} prospects · ${due.count ?? 0} due today · ${drafts.count ?? 0} drafts to send`;
 }
 
+// One accent per department, so the org reads at a glance (the agents area is super admin only,
+// which always uses the dark theme).
+const DEPT_STYLE = {
+  leadership: { chip: "bg-violet-500/15 text-violet-300 ring-1 ring-violet-400/25", line: "before:from-violet-500 before:to-fuchsia-400", dot: "bg-violet-400" },
+  architecture: { chip: "bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/25", line: "before:from-sky-500 before:to-cyan-300", dot: "bg-sky-400" },
+  engineering: { chip: "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/25", line: "before:from-emerald-500 before:to-teal-300", dot: "bg-emerald-400" },
+  growth: { chip: "bg-pink-500/15 text-pink-300 ring-1 ring-pink-400/25", line: "before:from-pink-500 before:to-amber-300", dot: "bg-pink-400" },
+} as const;
+
 const RUNTIME_LABEL = { actions: "Scheduled (GitHub)", sales: "Sales agent", build: "Builds approved work" } as const;
 
 export default async function AgentsPage() {
@@ -79,7 +88,7 @@ export default async function AgentsPage() {
       <div className="grid gap-8">
         {DEPARTMENTS.map((d) => (
           <section key={d.key}>
-            <h2 className="mb-3 text-[15px] font-semibold text-zinc-900">{d.name}</h2>
+            <h2 className="mb-3 flex items-center gap-2 text-[15px] font-semibold text-zinc-900"><span className={`h-2 w-2 rounded-full ${DEPT_STYLE[d.key].dot}`} />{d.name}</h2>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {AGENTS.filter((a) => a.department === d.key).map((a) => {
                 const e = effective(settings, a.key);
@@ -87,6 +96,7 @@ export default async function AgentsPage() {
                 return (
                   <Link key={a.key} href={agentHref(a)} className="block rounded-xl transition hover:-translate-y-0.5">
                     <Card
+                      className={`relative h-full overflow-hidden before:absolute before:inset-x-0 before:top-0 before:h-[2px] before:bg-linear-to-r before:content-[''] ${DEPT_STYLE[a.department].line}`}
                       title={a.name}
                       actions={
                         a.runtime === "actions" ? (
@@ -104,7 +114,7 @@ export default async function AgentsPage() {
                     >
                       <div className="grid gap-2">
                         <div className="flex items-start gap-3">
-                          <span className="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-brand-50 text-brand-700"><Bot className="h-4 w-4" /></span>
+                          <span className={`flex h-8 w-8 flex-none items-center justify-center rounded-lg ${DEPT_STYLE[a.department].chip}`}><Bot className="h-4 w-4" /></span>
                           <p className="text-[13px] text-zinc-600">{a.summary}</p>
                         </div>
                         <p className="text-[12px] text-zinc-500">
