@@ -119,8 +119,13 @@ jobs:
             npm run --silent agent -- prepare "$AGENT" --trigger "$TRIGGER" --task "$TASK"
           fi
 
+      - name: Keep a copy of the progress reporter
+        if: steps.prep.outputs.skip == 'false'
+        run: mkdir -p "$RUNNER_TEMP/reporter" && cp agents/runtime/progress.ts agents/runtime/describe-tool.ts "$RUNNER_TEMP/reporter/"
+
       # Claude Code in headless mode. Its event stream goes to the progress reporter, which posts
       # short lines ("Reading lib/agents.ts") to the Board live and writes the run summary file.
+      # Each token goes only to the process that needs it, and the reporter runs from the copy above.
       - id: claude
         name: Agent works
         if: steps.prep.outputs.skip == 'false'
@@ -135,7 +140,7 @@ jobs:
           TOOLS: ${{ steps.prep.outputs.tools }}
         run: |
           set -o pipefail
-          npx -y @anthropic-ai/claude-code@latest -p "Read agent-input/task.md and do exactly what it says. Your input data is agent-input/snapshot.json. Write your result to agent-output/result.json only."             --model "$MODEL" --max-turns "$MAX_TURNS" --allowedTools "$TOOLS" --disallowedTools "Bash,NotebookEdit"             --output-format stream-json --verbose < /dev/null             | npx tsx agents/runtime/progress.ts --exec-file "$RUNNER_TEMP/exec.json"
+          env -u PROGRESS_TOKEN npx -y @anthropic-ai/claude-code@2.1.336 -p "Read agent-input/task.md and do exactly what it says. Your input data is agent-input/snapshot.json. Write your result to agent-output/result.json only."             --model "$MODEL" --max-turns "$MAX_TURNS" --allowedTools "$TOOLS" --disallowedTools "Bash,NotebookEdit,Read(//proc/**),Read(~/.claude/**),Read(~/.config/**)"             --output-format stream-json --verbose < /dev/null             | env -u CLAUDE_CODE_OAUTH_TOKEN npx tsx "$RUNNER_TEMP/reporter/progress.ts" --exec-file "$RUNNER_TEMP/exec.json"
 
       - name: Package the result
         if: always() && steps.prep.outputs.skip == 'false'
@@ -228,6 +233,10 @@ jobs:
           TASK_ID: ${{ matrix.task }}
         run: npm run --silent agent -- prepare fullstack-dev --task-id "$TASK_ID"
 
+      - name: Keep a copy of the progress reporter
+        if: steps.prep.outputs.skip == 'false'
+        run: mkdir -p "$RUNNER_TEMP/reporter" && cp agents/runtime/progress.ts agents/runtime/describe-tool.ts "$RUNNER_TEMP/reporter/"
+
       - name: Check out the branch
         if: steps.prep.outputs.skip == 'false'
         env:
@@ -254,7 +263,7 @@ jobs:
           MAX_TURNS: ${{ steps.prep.outputs.max_turns }}
         run: |
           set -o pipefail
-          npx -y @anthropic-ai/claude-code@latest -p "Read agent-input/task.md and do exactly what it says. Your input data is agent-input/snapshot.json. Write your result to agent-output/result.json."             --model "$MODEL" --max-turns "$MAX_TURNS"             --allowedTools "Read,Glob,Grep,Edit(./app/**),Edit(./components/**),Edit(./lib/**),Edit(./widget/**),Edit(./tests/**),Edit(./supabase/migrations/**),Edit(./agent-output/**),Bash(npx tsc --noEmit),Bash(git status:*),Bash(git diff:*),Bash(git log:*)"             --disallowedTools "WebFetch,WebSearch,NotebookEdit"             --output-format stream-json --verbose < /dev/null             | npx tsx agents/runtime/progress.ts --exec-file "$RUNNER_TEMP/exec.json"
+          env -u PROGRESS_TOKEN npx -y @anthropic-ai/claude-code@2.1.336 -p "Read agent-input/task.md and do exactly what it says. Your input data is agent-input/snapshot.json. Write your result to agent-output/result.json."             --model "$MODEL" --max-turns "$MAX_TURNS"             --allowedTools "Read,Glob,Grep,Edit(./app/**),Edit(./components/**),Edit(./lib/**),Edit(./widget/**),Edit(./tests/**),Edit(./supabase/migrations/**),Edit(./agent-output/**),Bash(npx tsc --noEmit),Bash(git status:*),Bash(git diff:*),Bash(git log:*)"             --disallowedTools "WebFetch,WebSearch,NotebookEdit,Read(//proc/**),Read(~/.claude/**),Read(~/.config/**)"             --output-format stream-json --verbose < /dev/null             | env -u CLAUDE_CODE_OAUTH_TOKEN npx tsx "$RUNNER_TEMP/reporter/progress.ts" --exec-file "$RUNNER_TEMP/exec.json"
 
       - name: Package the change
         if: always() && steps.prep.outputs.skip == 'false'

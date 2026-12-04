@@ -4,6 +4,7 @@
  * posts them every 2 seconds to /api/agents/progress with the run's one-time token. Also
  * writes the final result event to --exec-file (turns, duration) for the report step.
  *
+ * It imports nothing from the app: the workflow runs a copy made before any agent edits code.
  * It never fails the run: if Botly cannot be reached, lines are dropped. It prints nothing
  * from the stream to the log.
  *
@@ -12,7 +13,9 @@
  */
 import { writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { describeTool, type ProgressEvent } from "@/lib/agent-ops/progress";
+import { describeTool } from "./describe-tool";
+
+type ProgressEvent = { kind: "tool" | "text" | "status"; text: string };
 
 const execFile = (() => {
   const i = process.argv.indexOf("--exec-file");

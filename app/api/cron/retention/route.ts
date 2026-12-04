@@ -30,5 +30,11 @@ export async function GET(req: Request) {
     console.error("[cron/agent-digest]", e instanceof Error ? e.message : e);
     return { sent: false };
   });
-  return Response.json({ ok: true, purged: data, trialEmails: trial, demos, agentDigest });
+  // Live progress lines are only useful while a run is fresh: keep 7 days.
+  const { count: progressPurged, error: progressErr } = await supabaseAdmin()
+    .from("agent_run_events")
+    .delete({ count: "exact" })
+    .lt("at", new Date(Date.now() - 7 * 86_400_000).toISOString());
+  if (progressErr) console.error("[cron/agent-progress]", progressErr.message);
+  return Response.json({ ok: true, purged: data, trialEmails: trial, demos, agentDigest, progressPurged: progressPurged ?? 0 });
 }

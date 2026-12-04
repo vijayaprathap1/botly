@@ -20,28 +20,7 @@ export function tokenMatches(token: string, hash: unknown): boolean {
 
 export type ProgressEvent = { kind: "tool" | "text" | "status"; text: string };
 
-/** One readable line for a Claude Code tool call (paths only, no file contents). */
-export function describeTool(name: string, input: Record<string, unknown>, root = ""): string {
-  const s = (k: string) => (typeof input[k] === "string" ? String(input[k]) : "");
-  const base = root.replace(/\\/g, "/").replace(/\/+$/, "");
-  const short = (p: string) => {
-    const f = p.replace(/\\/g, "/");
-    return base && f.toLowerCase().startsWith(`${base.toLowerCase()}/`) ? f.slice(base.length + 1) : f;
-  };
-  switch (name) {
-    case "Read": return `Reading ${short(s("file_path"))}`;
-    case "Write": return `Writing ${short(s("file_path"))}`;
-    case "Edit":
-    case "MultiEdit": return `Editing ${short(s("file_path"))}`;
-    case "Grep": return `Searching for “${s("pattern").slice(0, 80)}”${s("path") ? ` in ${short(s("path"))}` : ""}`;
-    case "Glob": return `Listing ${s("pattern").slice(0, 80)}`;
-    case "WebSearch": return `Searching the web: ${s("query").slice(0, 120)}`;
-    case "WebFetch": return `Opening ${s("url").slice(0, 160)}`;
-    case "Bash": return `Running ${s("command").slice(0, 120)}`;
-    case "TodoWrite": return "Updating its plan";
-    default: return `Using ${name}`;
-  }
-}
+export { describeTool } from "@/agents/runtime/describe-tool";
 
 /** Appends events to a running run after checking its token. Returns how many were saved. */
 export async function appendProgress(db: SupabaseClient, runId: string, token: string, events: ProgressEvent[]): Promise<number> {
