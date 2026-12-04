@@ -51,6 +51,12 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           ONLY: ${{ inputs.agent }}
         run: |
+          # Not set up yet: skip quietly instead of failing every morning.
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ] || [ -z "$NEXT_PUBLIC_SUPABASE_URL" ]; then
+            echo "::notice::Agents skipped: add the SUPABASE_SERVICE_ROLE_KEY and NEXT_PUBLIC_SUPABASE_URL repository secrets."
+            echo "agents=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -n "$ONLY" ]; then npm run --silent agent -- due --only "$ONLY"; else npm run --silent agent -- due; fi
 
   run:
