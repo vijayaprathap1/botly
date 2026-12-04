@@ -10,7 +10,9 @@ let admin: SupabaseClient | null = null;
  */
 export function supabaseAdmin(): SupabaseClient {
   if (admin) return admin;
-  const problems = blockingProblems().filter((p) => p.name.includes("SUPABASE"));
+  // Only what this client uses, so the agents workflow needs no anon key. The app itself still
+  // requires every setting (getSession and /setup check blockingProblems() in full).
+  const problems = blockingProblems().filter((p) => p.name === "NEXT_PUBLIC_SUPABASE_URL" || p.name === "SUPABASE_SERVICE_ROLE_KEY");
   if (problems.length) throw new Error(`Botly is not configured: ${problems.map((p) => `${p.name} ${p.problem}`).join("; ")}. Run \`npm run check\`.`);
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
