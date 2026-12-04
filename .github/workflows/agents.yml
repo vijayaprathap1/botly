@@ -119,22 +119,23 @@ jobs:
             npm run --silent agent -- prepare "$AGENT" --trigger "$TRIGGER" --task "$TASK"
           fi
 
+      # Claude Code in headless mode. Its event stream goes to the progress reporter, which posts
+      # short lines ("Reading lib/agents.ts") to the Board live and writes the run summary file.
       - id: claude
         name: Agent works
         if: steps.prep.outputs.skip == 'false'
         continue-on-error: true
-        uses: anthropics/claude-code-action@v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          prompt: |
-            Read agent-input/task.md and do exactly what it says. Your input data is
-            agent-input/snapshot.json. Write your result to agent-output/result.json only.
-          claude_args: >-
-            --model ${{ steps.prep.outputs.model }}
-            --max-turns ${{ steps.prep.outputs.max_turns }}
-            --allowedTools "${{ steps.prep.outputs.tools }}"
-            --disallowedTools "Bash,NotebookEdit"
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          PROGRESS_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'https://botly.in' }}/api/agents/progress
+          PROGRESS_TOKEN: ${{ steps.prep.outputs.progress_token }}
+          RUN_ID: ${{ steps.prep.outputs.run_id }}
+          MODEL: ${{ steps.prep.outputs.model }}
+          MAX_TURNS: ${{ steps.prep.outputs.max_turns }}
+          TOOLS: ${{ steps.prep.outputs.tools }}
+        run: |
+          set -o pipefail
+          npx -y @anthropic-ai/claude-code@latest -p "Read agent-input/task.md and do exactly what it says. Your input data is agent-input/snapshot.json. Write your result to agent-output/result.json only."             --model "$MODEL" --max-turns "$MAX_TURNS" --allowedTools "$TOOLS" --disallowedTools "Bash,NotebookEdit"             --output-format stream-json --verbose < /dev/null             | npx tsx agents/runtime/progress.ts --exec-file "$RUNNER_TEMP/exec.json"
 
       - name: Package the result
         if: always() && steps.prep.outputs.skip == 'false'
@@ -142,7 +143,7 @@ jobs:
           RUN_ID: ${{ steps.prep.outputs.run_id }}
           AGENT: ${{ matrix.agent }}
           OUTCOME: ${{ steps.claude.outcome }}
-          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+          EXEC_FILE: ${{ runner.temp }}/exec.json
         run: |
           mkdir -p out
           [ -f agent-output/result.json ] && cp agent-output/result.json out/ || true
@@ -244,25 +245,23 @@ jobs:
         name: Agent builds
         if: steps.prep.outputs.skip == 'false'
         continue-on-error: true
-        uses: anthropics/claude-code-action@v1
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          prompt: |
-            Read agent-input/task.md and do exactly what it says. Your input data is
-            agent-input/snapshot.json. Write your result to agent-output/result.json.
-          claude_args: >-
-            --model ${{ steps.prep.outputs.model }}
-            --max-turns ${{ steps.prep.outputs.max_turns }}
-            --allowedTools "Read,Glob,Grep,Edit(./app/**),Edit(./components/**),Edit(./lib/**),Edit(./widget/**),Edit(./tests/**),Edit(./supabase/migrations/**),Edit(./agent-output/**),Bash(npx tsc --noEmit),Bash(git status:*),Bash(git diff:*),Bash(git log:*)"
-            --disallowedTools "WebFetch,WebSearch,NotebookEdit"
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          PROGRESS_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'https://botly.in' }}/api/agents/progress
+          PROGRESS_TOKEN: ${{ steps.prep.outputs.progress_token }}
+          RUN_ID: ${{ steps.prep.outputs.run_id }}
+          MODEL: ${{ steps.prep.outputs.model }}
+          MAX_TURNS: ${{ steps.prep.outputs.max_turns }}
+        run: |
+          set -o pipefail
+          npx -y @anthropic-ai/claude-code@latest -p "Read agent-input/task.md and do exactly what it says. Your input data is agent-input/snapshot.json. Write your result to agent-output/result.json."             --model "$MODEL" --max-turns "$MAX_TURNS"             --allowedTools "Read,Glob,Grep,Edit(./app/**),Edit(./components/**),Edit(./lib/**),Edit(./widget/**),Edit(./tests/**),Edit(./supabase/migrations/**),Edit(./agent-output/**),Bash(npx tsc --noEmit),Bash(git status:*),Bash(git diff:*),Bash(git log:*)"             --disallowedTools "WebFetch,WebSearch,NotebookEdit"             --output-format stream-json --verbose < /dev/null             | npx tsx agents/runtime/progress.ts --exec-file "$RUNNER_TEMP/exec.json"
 
       - name: Package the change
         if: always() && steps.prep.outputs.skip == 'false'
         env:
           RUN_ID: ${{ steps.prep.outputs.run_id }}
           OUTCOME: ${{ steps.claude.outcome }}
-          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
+          EXEC_FILE: ${{ runner.temp }}/exec.json
           BRANCH: ${{ steps.prep.outputs.branch }}
           BASE: ${{ steps.prep.outputs.base }}
           PR_URL: ${{ steps.prep.outputs.pr_url }}

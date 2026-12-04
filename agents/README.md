@@ -35,12 +35,13 @@ Botly's internal AI team: 16 roles in 4 departments. Dashboard: Super admin → 
 - **Brakes.** At most `AGENTS_DAILY_LIMIT` runs per IST day (default 8), chains at most 4
   steps, each handoff pair once per chain, 3 handoffs per run, handoffs only to agents that are
   switched on. Runs stuck over 2 hours are marked failed.
-- **Watching.** Super admin → Agents → **Board**: live steps of each running agent (from the
-  GitHub run), queued/working/done/failed columns, chains, and "Give a task". A digest of the
+- **Watching.** Super admin → Agents → **Board**: a live feed of each running agent (every file
+  it reads, search and write, within 2 seconds: `agents/runtime/progress.ts` posts them to
+  `/api/agents/progress` with a token valid for that one run, migration 0021), the GitHub steps, queued/working/done/failed columns, chains, and "Give a task". A digest of the
   last 24 hours is emailed to `ALERT_EMAIL` / the first `ADMIN_EMAILS` at 09:00 IST.
 
 ## One-time setup
-1. Run `supabase/migrations/0019_agents.sql`, then `0020_agent_team.sql`, in the Supabase SQL editor.
+1. Run `supabase/migrations/0019_agents.sql`, `0020_agent_team.sql`, then `0021_agent_run_events.sql`, in the Supabase SQL editor.
 2. On your PC: `claude setup-token` → copy the token.
 3. GitHub → repo → Settings → Secrets and variables → Actions:
    - Secrets: `CLAUDE_CODE_OAUTH_TOKEN`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`

@@ -10,7 +10,7 @@ import { dailyLimit, istDayStart, type AgentTask } from "@/lib/agent-ops/tasks";
 import { requireAdmin } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/format";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { AutoRefresh, CancelTask, GiveTask, StartPass } from "../client";
+import { AutoRefresh, CancelTask, GiveTask, LiveFeed, StartPass } from "../client";
 
 export const metadata: Metadata = { title: "Agent board" };
 
@@ -124,7 +124,8 @@ export default async function BoardPage() {
         actions={<div className="flex items-center gap-3"><AutoRefresh active={live} /><StartPass /></div>}
       />
 
-      <Card title="Working now" sub={running.length ? "Steps come from the GitHub run." : undefined}>
+      <Card title="Working now" sub="Live: each file the agent reads, each search and each write, within 2 seconds. Steps below come from the GitHub run.">
+        <LiveFeed runIds={running.map((r) => r.id)} names={Object.fromEntries(AGENTS.map((a) => [a.key, a.name]))}>
         {running.length ? (
           <div className="grid gap-3">
             {running.map((r) => {
@@ -155,6 +156,7 @@ export default async function BoardPage() {
             Nobody is working right now. {queued.length ? `${queued.length} task(s) queued: they start on the next pass (07:00 IST), or press “Run queued tasks now”.` : "The next pass is at 07:00 IST."}
           </p>
         )}
+        </LiveFeed>
       </Card>
 
       {digest ? (

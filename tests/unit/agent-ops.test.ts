@@ -99,3 +99,21 @@ describe("agent team", () => {
     expect(lines.join("\n")).toContain("Sunday hours (kb answer)");
   });
 });
+
+describe("live progress", () => {
+  it("describes tool calls with paths relative to the checkout", async () => {
+    const { describeTool } = await import("@/lib/agent-ops/progress");
+    expect(describeTool("Read", { file_path: "/home/runner/work/botly/botly/lib/agents.ts" }, "/home/runner/work/botly/botly")).toBe("Reading lib/agents.ts");
+    const win = (...parts: string[]) => parts.join("\\");
+    expect(describeTool("Read", { file_path: win("C:", "Users", "x", "botly", "lib", "a.ts") }, win("C:", "Users", "x", "botly"))).toBe("Reading lib/a.ts");
+    expect(describeTool("Grep", { pattern: "requireAdmin" }, "/r")).toBe("Searching for “requireAdmin”");
+  });
+  it("accepts only the run's own token", async () => {
+    const { hashToken, newProgressToken, tokenMatches } = await import("@/lib/agent-ops/progress");
+    const t = newProgressToken();
+    expect(tokenMatches(t, hashToken(t))).toBe(true);
+    expect(tokenMatches(newProgressToken(), hashToken(t))).toBe(false);
+    expect(tokenMatches(t, undefined)).toBe(false);
+    expect(tokenMatches("", hashToken(""))).toBe(false);
+  });
+});

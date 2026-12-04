@@ -156,6 +156,13 @@ async function main() {
         return skip("another run took this task first");
       }
 
+      // One-time token for live progress lines from this run (only its hash is stored).
+      const { newProgressToken, hashToken } = await import("@/lib/agent-ops/progress");
+      const progressToken = newProgressToken();
+      await db.from("agent_runs").update({ meta: { progress_token_hash: hashToken(progressToken) } }).eq("id", runId);
+      if (process.env.GITHUB_ACTIONS) process.stdout.write(`::add-mask::${progressToken}
+`);
+
       const ctx = (row?.context ?? {}) as { branch?: string; base?: string; pr_url?: string; issue_number?: number };
       const extra: Record<string, string> = {};
       let instructions = outputInstructions(HANDOFFS[key] ?? []);
@@ -187,7 +194,7 @@ async function main() {
           instructions,
         ].join("\n\n"),
       );
-      output({ skip: "false", run_id: runId, model: spec.model, tools: spec.tools.join(","), max_turns: String(def.runtime === "build" ? 60 : store.effective(settings, key).maxTurns), ...extra });
+      output({ skip: "false", run_id: runId, progress_token: progressToken, model: spec.model, tools: spec.tools.join(","), max_turns: String(def.runtime === "build" ? 60 : store.effective(settings, key).maxTurns), ...extra });
       log(`Prepared run ${runId} for ${key}${row ? ` (task ${row.id})` : ""}`);
     } catch (e) {
       // A task that cannot even start must not stay queued and be picked up forever.

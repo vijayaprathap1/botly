@@ -166,3 +166,69 @@ export function StartPass() {
     </div>
   );
 }
+
+type LiveEvent = { id: number; run_id: string; at: string; kind: "tool" | "text" | "status"; text: string };
+type LiveRun = { id: string; agent_key: string; created_at: string; events: LiveEvent[] };
+
+const ago = (iso: string, now: number) => {
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+};
+
+/**
+ * Live activity of the agents working right now: polls every 2 s, so each file read, search
+ * and write shows up within seconds. Reloads the page when a run starts or finishes.
+ */
+export function LiveFeed({ runIds, names, children }: { runIds: string[]; names: Record<string, string>; children?: React.ReactNode }) {
+  const router = useRouter();
+  const [runs, setRuns] = useState<LiveRun[] | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const known = runIds.join(",");
+  useEffect(() => {
+    let stop = false;
+    const poll = async () => {
+      try {
+        const r = await fetch("/api/admin/agents/live", { cache: "no-store" });
+        if (!r.ok) return;
+        const data = (await r.json()) as { runs: LiveRun[] };
+        if (stop) return;
+        setRuns(data.runs);
+        if (data.runs.map((x) => x.id).join(",") !== known) router.refresh(); // a run started or finished
+      } catch { /* try again next tick */ }
+    };
+    void poll();
+    const p = setInterval(poll, 2000);
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => { stop = true; clearInterval(p); clearInterval(t); };
+  }, [known, router]);
+
+  if (!runs?.length) return <>{children}</>;
+  return (
+    <div className="grid gap-3">
+      {runs.map((run) => {
+        const last = run.events[run.events.length - 1];
+        return (
+          <div key={run.id} className="grid gap-2 rounded-lg border border-zinc-200 bg-zinc-950 p-3 font-mono text-[12px] text-zinc-300">
+            <div className="flex flex-wrap items-center gap-2 font-sans text-[13px] text-white">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+              <b>{names[run.agent_key] ?? run.agent_key}</b>
+              <span className="text-zinc-400">working for {ago(run.created_at, now)}</span>
+              {last ? <span className="ml-auto text-zinc-400">last activity {ago(last.at, now)} ago</span> : null}
+            </div>
+            <div className="flex max-h-72 flex-col-reverse overflow-y-auto">
+              <ol className="grid gap-0.5">
+                {run.events.length ? run.events.map((e) => (
+                  <li key={e.id} className={`flex gap-2 ${e.id === last?.id ? "text-emerald-300" : e.kind === "text" ? "text-zinc-400 italic" : e.kind === "status" ? "text-sky-300" : ""}`}>
+                    <span className="w-14 flex-none text-zinc-600">{new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+                    <span>{e.kind === "tool" ? "▸ " : e.kind === "status" ? "● " : "“"}{e.text}{e.kind === "text" ? "”" : ""}</span>
+                  </li>
+                )) : <li className="text-zinc-500">Preparing… the first activity shows here in a few seconds.</li>}
+              </ol>
+            </div>
+          </div>
+        );
+      })}
+      {children}
+    </div>
+  );
+}
