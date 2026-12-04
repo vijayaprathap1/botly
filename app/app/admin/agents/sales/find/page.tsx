@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { Card, Empty, Notice } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { apifyConfigured, CONFIRM_ABOVE, COST_PER_PLACE_USD, HARD_MAX, MONTHLY_FREE_USD } from "@/lib/sales/find";
@@ -10,6 +11,7 @@ export const maxDuration = 60;
 const TONE = { running: "text-brand-700", saving: "text-brand-700", done: "text-emerald-700", failed: "text-red-700", cancelled: "text-zinc-500" } as const;
 
 export default async function FindPage() {
+  await requireAdmin();
   const db = supabaseAdmin();
   const [runs, spent] = await Promise.all([listRuns(db, "find"), spendThisMonth(db)]);
   const active = runs.filter((r) => r.status === "running" || r.status === "saving");

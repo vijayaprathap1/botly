@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
 import { Card, Empty } from "@/components/ui";
 import { fmtDate, fmtDateTime } from "@/lib/format";
@@ -8,6 +9,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { DueButtons, OutcomeButtons, StageBadge } from "../client";
 
 export default async function FollowUpsPage() {
+  await requireAdmin();
   const db = supabaseAdmin();
   const [prospects, touches] = await Promise.all([listProspects(db), listTouches(db)]);
   const byId = new Map(prospects.map((p) => [p.id, p]));

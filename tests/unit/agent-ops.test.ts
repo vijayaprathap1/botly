@@ -71,6 +71,13 @@ describe("agent team", () => {
     expect(handoffProblem({ from: "ceo-strategist", to: "product-manager", parentDepth: MAX_DEPTH, chainPairs: new Set(), enabled: on })).toMatch(/steps long/);
     expect(handoffProblem({ from: "qa-security-reviewer", to: "fullstack-dev", parentDepth: 1, chainPairs: new Set(["qa-security-reviewer>fullstack-dev"]), enabled: on })).toMatch(/already/);
   });
+  it("lets QA start a build only to fix a pull request the builder opened", async () => {
+    const { handoffProblem } = await import("@/lib/agent-ops/tasks");
+    const h = { from: "qa-security-reviewer", to: "fullstack-dev", parentDepth: 1, chainPairs: new Set<string>(), enabled: () => true };
+    expect(handoffProblem({ ...h, parentContext: null })).toMatch(/only takes fixes/); // scheduled commit review
+    expect(handoffProblem({ ...h, parentContext: { branch: "main", pr_url: "https://github.com/x/y/pull/1" } })).toMatch(/only takes fixes/);
+    expect(handoffProblem({ ...h, parentContext: { branch: "agent/12-fix", pr_url: "https://github.com/x/y/pull/1" } })).toBeNull();
+  });
   it("never lets an agent hand work to the builder except QA", async () => {
     const { HANDOFFS } = await import("@/lib/agents");
     for (const [from, to] of Object.entries(HANDOFFS)) if (from !== "qa-security-reviewer") expect(to, from).not.toContain("fullstack-dev");

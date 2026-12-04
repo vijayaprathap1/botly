@@ -177,8 +177,8 @@ function recentCommits(days: number, withDiff: boolean) {
   const log = git(["log", since, "--no-merges", "--format=%h %ad %s", "--date=short", "--stat"]);
   if (!withDiff) return { log: cut(log, 15_000) };
   const first = git(["rev-list", since, "--no-merges", "--reverse", "HEAD"]).trim().split("\n")[0];
-  const diff = first ? git(["diff", `${first}~1`, "HEAD", "--", ".", ":(exclude)package-lock.json", ":(exclude)public/*"]) : "";
-  return { log: cut(log, 15_000), diff: cut(diff, 120_000) };
+  const range = first ? [`${first}~1`, "HEAD"] : null;
+  return { log: cut(log, 15_000), ...(range ? codeFirstDiff(range) : { diff: "" }) };
 }
 
 async function opsInput(db: SupabaseClient) {
@@ -206,6 +206,26 @@ async function opsInput(db: SupabaseClient) {
   };
 }
 
+const NOT_CODE = [":(exclude)package-lock.json", ":(exclude)public/*", ":(exclude)*.md", ":(exclude).claude/*", ":(exclude)docs/*", ":(exclude)research_notes/*", ":(exclude)reports/*"];
+const DIFF_BUDGET = 120_000;
+
+/**
+ * A review diff that fits the budget without silently losing code: server code first, then
+ * the rest, and the full list of changed files so the reviewer knows what to read if it is cut.
+ */
+function codeFirstDiff(range: string[]) {
+  const stat = git(["diff", "--stat=200", ...range]);
+  const first = git(["diff", ...range, "--", "lib", "app", "supabase", "agents", ".github", "widget", ...NOT_CODE]);
+  const rest = git(["diff", ...range, "--", ".", ":(exclude)lib", ":(exclude)app", ":(exclude)supabase", ":(exclude)agents", ":(exclude).github", ":(exclude)widget", ...NOT_CODE]);
+  const all = `${first}${rest}`;
+  const truncated = all.length > DIFF_BUDGET;
+  return {
+    changed_files: cut(stat, 20_000),
+    diff: cut(all, DIFF_BUDGET),
+    ...(truncated ? { diff_truncated: "The diff was cut. Read every file in changed_files that the diff does not show from the repository before giving a verdict; never PASS on a partial read." } : {}),
+  };
+}
+
 // Never starts with "-", so git cannot read a branch name as an option.
 export const SAFE_REF = /^\w[\w./-]{0,119}$/;
 
@@ -218,8 +238,7 @@ function branchDiff(branch: string, base: string) {
     branch,
     base,
     log: cut(git(["log", "--format=%h %s", range]), 5000),
-    stat: cut(git(["diff", "--stat", range]), 5000),
-    diff: cut(git(["diff", range, "--", ".", ":(exclude)package-lock.json", ":(exclude)public/*"]), 120_000),
+    ...codeFirstDiff([range]),
   };
 }
 

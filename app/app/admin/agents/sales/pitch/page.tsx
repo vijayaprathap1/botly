@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
 import { Card, Empty, Notice } from "@/components/ui";
 import { demoLinks } from "@/lib/sales/demo-link";
@@ -13,6 +14,7 @@ export const maxDuration = 300; // Create demo builds in after()
 const PITCHABLE = ["qualified", "demo_ready", "pitched", "opened", "replied", "call", "trial"];
 
 export default async function PitchPage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
+  await requireAdmin();
   const db = supabaseAdmin();
   const [all, touches, sp] = await Promise.all([listProspects(db), listTouches(db), searchParams]);
   const list = all.filter((p) => PITCHABLE.includes(p.stage) || p.id === sp.id)

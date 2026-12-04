@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import { Card, Notice } from "@/components/ui";
 import { QUALIFY_MIN_SCORE, SIGNALS } from "@/lib/sales/qualify";
 import { QUALIFY_BATCH } from "@/lib/sales/runs";
@@ -9,6 +10,7 @@ import { CancelRunButton, QualifyTable, RunPoller } from "../client";
 export const maxDuration = 300;
 
 export default async function QualifyPage() {
+  await requireAdmin();
   const db = supabaseAdmin();
   const [prospects, runs] = await Promise.all([listProspects(db), listRuns(db, "qualify", 1)]);
   const last = runs[0];

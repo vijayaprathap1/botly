@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
 import { CalendarClock, FileText, Star, Target, Trophy, Users } from "lucide-react";
 import { Card, Empty, Stat } from "@/components/ui";
@@ -8,6 +9,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { StageBadge } from "./client";
 
 export default async function SalesOverview() {
+  await requireAdmin();
   const db = supabaseAdmin();
   const [prospects, touches] = await Promise.all([listProspects(db), listTouches(db)]);
   const counts = Object.fromEntries(STAGES.map((s) => [s, 0])) as Record<Stage, number>;

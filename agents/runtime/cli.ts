@@ -53,13 +53,15 @@ function readSpec(key: string) {
     .map((t) => t.trim())
     // Read-only agents never run shell commands or edit tracked code (the build job sets its own).
     .filter((t) => ["Read", "Grep", "Glob", "WebSearch", "WebFetch"].includes(t));
-  return { model: fm.model && /^(haiku|sonnet|opus)$/.test(fm.model) ? fm.model : "sonnet", tools: [...new Set([...tools, "Read", "Write"])], body: m[2]!.trim() };
+  // Writing is allowed only inside agent-output/ (the Edit rule covers the Write tool too).
+  return { model: fm.model && /^(haiku|sonnet|opus)$/.test(fm.model) ? fm.model : "sonnet", tools: [...new Set([...tools, "Read", "Edit(./agent-output/**)"])], body: m[2]!.trim() };
 }
 
 const BUILD_INSTRUCTIONS = (branch: string, base: string) => `
 ## How this build works
 You are on branch \`${branch}\` (from \`${base}\`) in a fresh checkout. Make the change by editing files.
-- Run \`npm run typecheck\` and \`npm test\` and fix what you broke. The only shell commands you have are those, \`npx vitest\`, \`npm run widget:size\` and read-only git.
+- Run \`npx tsc --noEmit\` and fix type errors. That and read-only git are your only shell commands. You can edit app/, components/, lib/, widget/, tests/ and supabase/migrations/ only.
+- You cannot run the tests yourself: the workflow runs \`npm test\` after you finish (without your credentials) and puts the result in the pull request, where QA sees it. Write or update tests for your change anyway.
 - Do NOT commit, push or open a pull request: the workflow does that after you finish, and only if you changed files.
 - Never change \`.github/\`, \`.env*\`, \`agent-input/\` or an existing migration (add a new numbered one if needed). Changes to \`.github/\` make the build fail.
 - Keep the diff to what the task asks. If it cannot be done safely, change nothing and say why.

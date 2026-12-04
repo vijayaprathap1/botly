@@ -26,13 +26,19 @@ export const dailyLimit = () => {
 };
 
 /** Why a handoff is refused, or null when it may go on the board. Pure, for tests. */
-export function handoffProblem(h: { from: string; to: string; parentDepth: number; chainPairs: Set<string>; enabled: (key: string) => boolean }): string | null {
+export function handoffProblem(h: { from: string; to: string; parentDepth: number; chainPairs: Set<string>; enabled: (key: string) => boolean; parentContext?: Record<string, unknown> | null }): string | null {
   if (!(HANDOFFS[h.from] ?? []).includes(h.to)) return `${h.from} may not hand work to ${h.to}`;
   const def = agentByKey(h.to);
   if (!def || def.runtime === "sales") return `${h.to} is not a team agent`;
   if (h.parentDepth + 1 > MAX_DEPTH) return `the chain is already ${MAX_DEPTH} steps long`;
   if (h.chainPairs.has(`${h.from}>${h.to}`)) return `${h.from} already handed work to ${h.to} in this chain`;
   if (def.runtime === "actions" && !h.enabled(h.to)) return `${def.name} is switched off`;
+  // Code is built only from work the founder approved. The one handoff to the builder (QA asking
+  // for fixes) must come from reviewing a pull request that is already being built.
+  if (def.runtime === "build") {
+    const c = h.parentContext ?? {};
+    if (typeof c.branch !== "string" || typeof c.pr_url !== "string" || !c.branch.startsWith("agent/")) return `${def.name} only takes fixes for a pull request it opened`;
+  }
   return null;
 }
 
@@ -105,7 +111,7 @@ export async function saveHandoffs(
   let queued = 0;
   for (const h of handoffs) {
     if (queued >= MAX_HANDOFFS_PER_RUN) { refused.push({ title: h.title, reason: `at most ${MAX_HANDOFFS_PER_RUN} handoffs per run` }); continue; }
-    const problem = handoffProblem({ from, to: h.to_agent, parentDepth: parent?.depth ?? 0, chainPairs: pairs, enabled });
+    const problem = handoffProblem({ from, to: h.to_agent, parentDepth: parent?.depth ?? 0, chainPairs: pairs, enabled, parentContext: parent?.context ?? null });
     if (problem) { refused.push({ title: h.title, reason: problem }); continue; }
     const id = crypto.randomUUID();
     const { error } = await db.from("agent_tasks").insert({

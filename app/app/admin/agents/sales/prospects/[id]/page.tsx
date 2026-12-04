@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/auth";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExternalLink, Globe, MapPin, Phone } from "lucide-react";
@@ -18,6 +19,7 @@ const DEMO_TONE = { ready: "green", copying: "blue", training: "blue", pending: 
 const DEMO_LABEL = { ready: "Ready", copying: "Copying homepage", training: "Training assistant", pending: "Starting", failed: "Failed", expired: "Expired" } as const;
 
 export default async function ProspectPage({ params }: { params: Promise<{ id: string }> }) {
+  await requireAdmin();
   const { id } = await params;
   const db = supabaseAdmin();
   const p = await getProspect(db, id);
